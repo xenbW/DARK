@@ -34,10 +34,11 @@ fun personalHomeShelves(
     currentSong: SongItem?,
     discovery: List<HomeShelf>,
     text: PersonalHomeText,
+    isVisible: (YTItem) -> Boolean = { true },
 ): List<HomeShelf> {
     val seen = mutableSetOf<String>()
     // The resumable item has its own action and should not also restart through a recent card.
-    currentSong?.let { seen.add(canonicalHomeItemId(it)) }
+    currentSong?.takeIf(isVisible)?.let { seen.add(canonicalHomeItemId(it)) }
 
     fun unique(
         items: List<YTItem>,
@@ -77,7 +78,7 @@ fun personalHomeShelves(
             if (items.isNotEmpty()) add(HomeShelf(key, title, items, HomeShelfStyle.CAROUSEL, isPersonal = true))
         }
         addPersonal("dark_recent", text.recent, unique(listeningItems(activity.recent, includeArtists = false)))
-        addPersonal("dark_continue", text.continueListening, listOfNotNull(currentSong))
+        addPersonal("dark_continue", text.continueListening, listOfNotNull(currentSong?.takeIf(isVisible)))
         addPersonal("dark_playlists", text.playlists, unique(activity.playlists))
         addPersonal("dark_frequent", text.frequent, unique(listeningItems(activity.frequent, includeArtists = true)))
         var firstDiscovery = true

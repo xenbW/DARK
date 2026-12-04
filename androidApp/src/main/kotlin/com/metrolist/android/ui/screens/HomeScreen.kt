@@ -106,6 +106,7 @@ import com.metrolist.shared.model.isAvailableOffline
 import com.metrolist.shared.settings.HiddenHomeItems
 import com.metrolist.shared.settings.HomeContentFilter
 import com.metrolist.shared.settings.LibraryFilterType
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
@@ -252,18 +253,35 @@ fun HomeScreen(
                     stringResource(Res.string.dark_home_discovery),
                 )
             val discovery = viewModel.shared.shelfCache.build(uiState, sharedText, maxWidth)
-            val homeFilter = HomeContentFilter(HiddenHomeItems.all())
+            val homeFilter = remember(Settings.shared.hiddenHomeItemsJson) { HomeContentFilter(HiddenHomeItems.all()) }
             val visibleActivity =
-                personalActivity.copy(
-                    recent = homeFilter.filterItems(personalActivity.recent),
-                    playlists = homeFilter.filterItems(personalActivity.playlists),
-                    frequent = homeFilter.filterItems(personalActivity.frequent),
-                )
+                remember(personalActivity, homeFilter) {
+                    personalActivity.copy(
+                        recent = homeFilter.filterItems(personalActivity.recent),
+                        playlists = homeFilter.filterItems(personalActivity.playlists),
+                        frequent = homeFilter.filterItems(personalActivity.frequent),
+                    )
+                }
             val shelves =
-                if (uiState.selectedChip == null) {
-                    personalHomeShelves(visibleActivity, currentSong.value, discovery, personalText)
-                } else {
-                    discovery
+                remember(
+                    visibleActivity,
+                    currentSong.value,
+                    discovery,
+                    personalText,
+                    homeFilter,
+                    uiState.selectedChip,
+                ) {
+                    if (uiState.selectedChip == null) {
+                        personalHomeShelves(
+                            visibleActivity,
+                            currentSong.value,
+                            discovery,
+                            personalText,
+                            isVisible = { !homeFilter.hides(it) },
+                        )
+                    } else {
+                        discovery
+                    }
                 }
             HomeContent(
                 shelves = shelves,

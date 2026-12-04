@@ -65,4 +65,18 @@ class PersonalHomeTest {
         val shelves = personalHomeShelves(PersonalHomeActivity(frequent = listOf(incomplete, podcast)), null, emptyList(), text)
         assertEquals(listOf("incomplete", "episode"), shelves.single().items.map { it.id })
     }
+
+    @Test
+    fun hiddenFeaturedArtistsCannotReturnThroughDerivedMetadataCards() {
+        val track = song("track").copy(artists = listOf(ArtistTiny("visible", "Visible"), ArtistTiny("hidden", "Hidden")))
+        val shelves =
+            personalHomeShelves(
+                PersonalHomeActivity(frequent = listOf(track)),
+                null,
+                emptyList(),
+                text,
+                isVisible = { it.id != "hidden" },
+            )
+        assertEquals(listOf("track", "visible"), shelves.single().items.map { it.id })
+    }
 }
