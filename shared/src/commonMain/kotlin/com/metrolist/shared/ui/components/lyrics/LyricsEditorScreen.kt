@@ -4,7 +4,7 @@ package com.metrolist.shared.ui.components.lyrics
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,6 +109,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
@@ -144,8 +146,10 @@ fun LyricsEditorScreen(
     val textFieldState = textState.field
     val failed by autosave.failed.collectAsState()
     val playback = LocalPlaybackController.current
-    val playbackState by playback.state.collectAsState()
-    val matchingSong = playbackState.currentSong?.id == songId
+    val playbackStatus by remember(playback) {
+        playback.state.map { it.currentSong?.id to it.isPlaying }.distinctUntilChanged()
+    }.collectAsState(playback.state.value.let { it.currentSong?.id to it.isPlaying })
+    val matchingSong = playbackStatus.first == songId
     val clipboard = LocalClipboard.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -255,8 +259,8 @@ fun LyricsEditorScreen(
                     actions = {
                         IconButton(onClick = { playback.togglePlayPause() }, enabled = matchingSong && !busy) {
                             Icon(
-                                if (playbackState.isPlaying) MetrolistIcons.Filled.Pause else MetrolistIcons.Filled.PlayArrow,
-                                stringResource(if (playbackState.isPlaying) Res.string.pause else Res.string.play),
+                                if (playbackStatus.second) MetrolistIcons.Filled.Pause else MetrolistIcons.Filled.PlayArrow,
+                                stringResource(if (playbackStatus.second) Res.string.pause else Res.string.play),
                             )
                         }
                     },
@@ -381,7 +385,7 @@ fun LyricsEditorScreen(
                 if (!ready) {
                     CircularProgressIndicator()
                 } else {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         FilterChip(
                             selected = !allLines,
                             onClick = { allLines = false },
@@ -471,12 +475,13 @@ fun LyricsEditorScreen(
         )
     }
     PopupVisibility(visible = exporting) {
+        val exportedText = remember(current.document, exportLrc) { if (exportLrc) current.lrc else current.json }
         AlertDialog(
             onDismissRequest = { exporting = false },
             title = { Text(stringResource(if (exportLrc) Res.string.dark_lyrics_export_lrc else Res.string.lyrics_editor_export)) },
             text = {
                 Column {
-                    Row {
+                    FlowRow {
                         FilterChip(
                             selected = exportLrc,
                             onClick = { exportLrc = true },
@@ -489,17 +494,17 @@ fun LyricsEditorScreen(
                         )
                     }
                     Text(stringResource(Res.string.dark_lyrics_export_hint))
-                    OutlinedTextField(value = if (exportLrc) current.lrc else current.json, onValueChange = {
+                    OutlinedTextField(value = exportedText, onValueChange = {
                     }, readOnly = true, modifier = Modifier.fillMaxWidth())
                     if (onExportLrc != null && exportLrc) {
-                        TextButton(onClick = { onExportLrc(current.lrc) }) { Text(stringResource(Res.string.dark_lyrics_save_lrc)) }
+                        TextButton(onClick = { onExportLrc(exportedText) }) { Text(stringResource(Res.string.dark_lyrics_save_lrc)) }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        clipboard.setText(if (exportLrc) current.lrc else current.json)
+                        clipboard.setText(exportedText)
                         exporting = false
                     }
                 }) { Text(stringResource(Res.string.copy)) }
