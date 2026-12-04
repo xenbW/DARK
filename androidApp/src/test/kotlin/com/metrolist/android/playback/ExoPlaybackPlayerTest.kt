@@ -98,6 +98,45 @@ class ExoPlaybackPlayerTest {
     }
 
     @Test
+    fun explicitResumePreparesRetainedIdleMediaWithoutDiscardingItsPosition() {
+        val exo = underlyingPlayer()
+        exo.setMediaItem(MediaItem.fromUri("file:///retained-audio"))
+        exo.seekTo(19_000L)
+        ReflectionHelpers.setField(player, "currentResource", PlaybackResource("song", "file:///retained-audio", emptyMap(), null, null))
+        assertEquals(Player.STATE_IDLE, exo.playbackState)
+        player.resume()
+        assertTrue(exo.playWhenReady)
+        assertTrue(exo.playbackState != Player.STATE_IDLE)
+        assertEquals(19_000L, exo.currentPosition)
+    }
+
+    @Test
+    fun nativeClockCorrectionIsNotHeldAtAnEarlierHighWaterMark() {
+        val exo = underlyingPlayer()
+        exo.setMediaItem(MediaItem.fromUri("file:///clock-fixture"))
+        ReflectionHelpers.getField<MutableStateFlow<Long>>(player, "playbackInstanceIdState").value = 1L
+        for ((nativePosition, expected) in listOf(21_000L to 21_000L, 90_000L to 90_000L, 24_000L to 24_000L)) {
+            exo.seekTo(nativePosition)
+            assertEquals(expected, player.getRealtimePositionMs())
+        }
+    }
+
+    @Test
+    fun preparationFloorDoesNotBecomeAHigherProgressFloor() {
+        val exo = underlyingPlayer()
+        exo.setMediaItem(MediaItem.fromUri("file:///clock-fixture"))
+        ReflectionHelpers.getField<MutableStateFlow<Long>>(player, "playbackInstanceIdState").value = 1L
+        ReflectionHelpers.setField(player, "minimumPositionMs", 24_000L)
+        assertEquals(24_000L, player.getRealtimePositionMs())
+        exo.seekTo(25_000L)
+        assertEquals(25_000L, player.getRealtimePositionMs())
+        exo.seekTo(24_500L)
+        assertEquals(24_500L, player.getRealtimePositionMs())
+        exo.seekTo(23_000L)
+        assertEquals(24_000L, player.getRealtimePositionMs())
+    }
+
+    @Test
     fun cancellingASilentPreloadDoesNotNotifySystemAudioEffects() {
         val context = RuntimeEnvironment.getApplication()
         val incoming =

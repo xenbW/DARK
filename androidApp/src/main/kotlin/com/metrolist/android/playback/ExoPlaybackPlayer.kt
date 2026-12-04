@@ -663,6 +663,7 @@ class ExoPlaybackPlayer(
 
             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
                 if (source !== exo || controllerClock != null) return
+                recordPlaybackState("Android playback suppression changed.")
                 syncNextPlayback()
             }
 
@@ -1021,11 +1022,17 @@ class ExoPlaybackPlayer(
         cancelScreenOffFocusRecovery()
         logCommand("resume")
         if (currentResource == null && retryPendingQueuePlayback()) return
-        if (currentSong.value?.isLive == true) {
+        resumePlayback(exo, currentSong.value?.isLive == true) {
+            minimumPositionMs = 0L
+            recoveryReportingFloor = null
+            lastEofInstance = 0L
             recordSeek(exo, 0L, PlaybackSeekSource("queue_restore", mapOf("reason" to "resume_ended")))
-            exo.seekToDefaultPosition()
+            if (currentSong.value?.isLive != true) {
+                playbackReporter.onSeek(currentInstance, exo.currentPosition.coerceAtLeast(0L), 0L, continuePlaying = true)
+                activeAudioSource?.updatePlaybackPosition(0L)
+                activeVideoSource?.updatePlaybackPosition(0L)
+            }
         }
-        exo.play()
         exo.playerError?.let(::reportPlaybackFailure)
         syncNextPlayback()
         maybeRecoverAudioOutput(userAction = AudioOutputUserAction.RESUME)
@@ -1431,7 +1438,8 @@ class ExoPlaybackPlayer(
                 } else if (currentInstance == 0L) {
                     _currentPosition.value
                 } else {
-                    maxOf(minimumPositionMs, exo.currentPosition.coerceAtLeast(0L)).also { minimumPositionMs = it }
+                    // Preparation/recovery set this floor; normal reads must not raise it.
+                    maxOf(minimumPositionMs, exo.currentPosition.coerceAtLeast(0L))
                 }
             }
 
@@ -3326,6 +3334,10 @@ class ExoPlaybackPlayer(
             "nextPlaying" to (nextPlayer?.isPlaying == true).toString(),
             "nextWantsPlayback" to (nextPlayer?.playWhenReady == true).toString(),
             "screenInteractive" to powerManager.isInteractive.toString(),
+            "audioMode" to context.getSystemService(AudioManager::class.java)?.mode.toString(),
+            "playerErrorCode" to exo.playerError?.errorCode.toString(),
+            "nativeDurationMs" to exo.duration.toString(),
+            "resourceDurationSeconds" to currentResource?.durationSeconds.toString(),
         ) + silenceSupport[exo]?.audioDiagnosticDetails().orEmpty()
 
     private fun outputDiagnosticDetails(player: ExoPlayer): Map<String, String> =
