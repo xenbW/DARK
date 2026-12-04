@@ -5511,4 +5511,12 @@
     <string name="dark_crash_updates_version" translatable="false">DARK version</string>
     <string name="dark_swipe_left_queue">Swipe left to add to queue</string>
     <string name="dark_swipe_left_queue_description">Optional left swipe to add a song to the end of the queue. Right swipe always adds it to Play next.</string>
+    <string name="dark_lyrics_selected_scope">Selected lines only</string>
+    <string name="dark_lyrics_all_scope">All lines</string>
+    <string name="dark_lyrics_scope_hint">Time edits affect the selected line. Use All lines to shift the entire song. Times cannot be shifted below zero.</string>
+    <string name="dark_lyrics_stamp_next">Stamp current time and select next line</string>
+    <string name="dark_lyrics_shift">Shift all lines (milliseconds)</string>
+    <string name="dark_lyrics_export_lrc">Export LRC</string>
+    <string name="dark_lyrics_save_lrc">Save LRC file</string>
+    <string name="dark_lyrics_export_hint">LRC exports line timings. Your saved edits retain word timings, translations and other metadata in MLX.</string>
 </resources>

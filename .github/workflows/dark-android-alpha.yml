@@ -2,7 +2,7 @@ name: DARK Android alpha
 
 on:
   push:
-    branches: [fix/dark-player-song-swipes]
+    branches: [fix/dark-lyrics-timing]
     tags: ['dark-release-v*']
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'xenbW/DARK' && github.ref == 'refs/heads/fix/dark-player-song-swipes'
+    if: github.repository == 'xenbW/DARK' && github.ref == 'refs/heads/fix/dark-lyrics-timing'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -93,6 +93,13 @@ jobs:
             "-PappVersion=$DARK_VERSION" "-PdarkVersionCode=$DARK_VERSION_CODE" \
             "-PdarkDebugKeystore=$DARK_DEBUG_KEYSTORE_PATH"
 
+      - name: Run shared lyrics and editor regression tests
+        run: |
+          ./gradlew :shared:desktopTest \
+            --tests '*Lyrics*' --tests '*LegacyLyricsTest' --tests '*Mlx*' \
+            --init-script .github/gradle/dark-tests.init.gradle \
+            --no-daemon --no-scan --no-configuration-cache --max-workers=2
+
       - name: Retain unit test reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -137,8 +144,8 @@ jobs:
       - name: Obtain the previously installed alpha
         run: |
           curl -fsSL --retry 3 \
-            https://github.com/xenbW/DARK/releases/download/v0.2.0-alpha/DARK-v0.2.0-alpha.apk -o previous.apk
-          echo '08493fa22b1c051bdeea0ad11bd9094c7aeea44dfba2a6f1f677c1530c6ebb37  previous.apk' | sha256sum -c -
+            https://github.com/xenbW/DARK/releases/download/v0.2.1-alpha/DARK-v0.2.1-alpha.apk -o previous.apk
+          echo '832618e2c019901257685ad57e21ae78999dc7925b53605e841dcf90396a80af  previous.apk' | sha256sum -c -
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
@@ -175,7 +182,7 @@ jobs:
           set -euo pipefail
           run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/dark-android-alpha.yml/runs" \
             --method GET -f head_sha="$GITHUB_SHA" -f status=success -f per_page=100 \
-            --jq '[.workflow_runs[] | select(.head_branch == "fix/dark-player-song-swipes")][0].id // empty')
+            --jq '[.workflow_runs[] | select(.head_branch == "fix/dark-lyrics-timing")][0].id // empty')
           test -n "$run_id" || { echo "No successful DARK verification run for this commit" >&2; exit 1; }
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" \
             --jq '[.jobs[] | select(.name == "upgrade-compatibility" and .conclusion == "success")] | length')" = 1

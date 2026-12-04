@@ -151,6 +151,14 @@ class LyricsEditor(
         edit(rows.joinToString("\n"), current.selectionStart, current.selectionEnd)
     }
 
+    fun timestampAndAdvance(positionMs: Long) {
+        val index = selectedLines().first
+        timestamp(positionMs)
+        val rows = current.text.split('\n')
+        val next = if (index < rows.lastIndex) rows.take(index + 1).sumOf { it.length + 1 } else current.text.length
+        current = current.copy(selectionStart = next, selectionEnd = next)
+    }
+
     fun deleteLines() {
         if (current.text.isEmpty()) return
         val rows = current.text.split('\n')
@@ -258,6 +266,14 @@ data class LyricsEditorSnapshot(
     val isValid: Boolean get() = errors.isEmpty() && !exceedsLimits
     val json: String get() = editorJson.encodeToString(document)
     val recoveryJson: String get() = editorJson.encodeToString(recoveryDocument)
+
+    /** Portable line-synced export; the autosaved MLX document retains richer metadata. */
+    val lrc: String get() {
+        require(isValid)
+        return MlxParser.parse(json).lines.joinToString("\n") {
+            "[${editorTimestamp(it.time)}]${it.text.replace('\n', ' ').replace('\r', ' ')}"
+        }
+    }
 }
 
 private const val MAX_TIME_MS = Long.MAX_VALUE / 2
@@ -512,9 +528,34 @@ private fun editorDocument(
         val root = Json.parseToJsonElement(raw).jsonObject
         require(root["version"] == JsonPrimitive(2))
         val lines = root["lines"]?.jsonArray ?: error("Missing MLX lines")
-        require(lines.isEmpty() || MlxJsonParser.parse(raw) != null)
+        val parsed = MlxJsonParser.parse(raw)
+        require(lines.isEmpty() || parsed != null)
         require(lines.all { line -> timingValues(line).all { it in 0..MAX_TIME_MS } })
-        return root
+        if (parsed == null) return root
+        val anchored = parsed.withRepeatedWordTimingAnchors()
+        if (anchored === parsed) return root
+        val repaired =
+            lines.mapIndexed { index, element ->
+                val before = parsed.lines[index]
+                val after = anchored.lines[index]
+                if (before == after) {
+                    element
+                } else {
+                    val delta = ((after.words!!.first().startTime - before.words!!.first().startTime) * 1000).roundToLong()
+                    val values = element.jsonObject.toMutableMap()
+                    for (key in listOf("words", "backgroundWords")) {
+                        values[key]?.let { values[key] = shiftTimes(it, delta) }
+                    }
+                    if (before.romanizedWords != after.romanizedWords) {
+                        values["romanizedWords"]?.let { values["romanizedWords"] = shiftTimes(it, delta) }
+                    }
+                    if (before.endTime != after.endTime && values.containsKey("endMs")) {
+                        values["endMs"] = JsonPrimitive(after.endTime)
+                    }
+                    JsonObject(values)
+                }
+            }
+        return JsonObject(root + ("lines" to JsonArray(repaired)))
     }
     val doc = MlxParser.parse(raw)
     require(!importing || raw.isBlank() || doc.lines.isNotEmpty())

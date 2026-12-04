@@ -134,7 +134,9 @@ fun LyricsMenu(
     var manualAiTranslationChecked by remember(manualAiTranslationEnabled) { mutableStateOf(manualAiTranslationEnabled) }
 
     PopupVisibility(visible = showEditDialog) {
+        val exportLrc = rememberLyricsLrcExporter(editorSong.second)
         LyricsEditorScreen(
+            onExportLrc = exportLrc,
             songId = editorSong.first,
             songTitle = editorSong.second,
             rawLyrics = editText.text,

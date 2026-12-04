@@ -1624,7 +1624,7 @@ class PlayerViewModel(
         val isVideoContext = _uiState.value.isVideoModeActive || currentSong.isVideoSong
         val isUserSelected = _uiState.value.lyricsUserSelected
         retimeLyricsJob?.cancel()
-        if (isUserSelected && currentSong.isVideoSong) return
+        if (_uiState.value.rawLyricsProvider == USER_LYRICS_PROVIDER || (isUserSelected && currentSong.isVideoSong)) return
 
         Logger.d(
             TAG,

@@ -63,7 +63,7 @@ object MlxParser {
     fun parse(text: String): MlxDocument {
         if (text.length > MAX_DOCUMENT_CHARS) return emptyDocument()
         if (text.trimStart().startsWith('{')) {
-            return MlxJsonParser.parse(text)?.withValidatedRomanization() ?: emptyDocument()
+            return MlxJsonParser.parse(text)?.withRepeatedWordTimingAnchors()?.withValidatedRomanization() ?: emptyDocument()
         }
         if (!isWithinBudget(text)) return emptyDocument()
         val cleanedText = text.replace("&#x27;", "'")
@@ -189,7 +189,7 @@ object MlxParser {
             lines = finalLines,
             songParts = resolvedSongParts,
             colors = parseColors(sections["colors"] ?: emptyList()),
-        ).withLrcOffset(lrcOffsetMs(text)).withValidatedRomanization()
+        ).withRepeatedWordTimingAnchors().withLrcOffset(lrcOffsetMs(text)).withValidatedRomanization()
     }
 
     private fun MlxDocument.withValidatedRomanization(): MlxDocument {
