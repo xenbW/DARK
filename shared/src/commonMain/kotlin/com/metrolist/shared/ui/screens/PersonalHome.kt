@@ -44,6 +44,7 @@ fun personalHomeShelves(
         items: List<YTItem>,
         limit: Int = 24,
     ) = items
+        .filter(isVisible)
         .distinctBy(::canonicalHomeItemId)
         .filterNot {
             canonicalHomeItemId(it) in seen
