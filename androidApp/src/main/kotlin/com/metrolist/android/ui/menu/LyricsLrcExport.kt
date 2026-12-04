@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,6 +31,7 @@ internal fun rememberLyricsLrcExporter(songTitle: String): (String) -> Unit {
     val scope = rememberCoroutineScope()
     // Save only the private temporary filename across picker recreation, never the whole lyrics in a Bundle.
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    var preparing by remember { mutableStateOf(false) }
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
             val filename = pending
@@ -60,9 +62,8 @@ internal fun rememberLyricsLrcExporter(songTitle: String): (String) -> Unit {
             }
         }
     return { lyrics ->
-        if (pending == null) {
-            // Reserve before launching the coroutine so repeated taps cannot replace the pending export.
-            pending = ""
+        if (pending == null && !preparing) {
+            preparing = true
             scope.launch {
                 val file =
                     withContext(Dispatchers.IO) {
@@ -77,8 +78,8 @@ internal fun rememberLyricsLrcExporter(songTitle: String): (String) -> Unit {
                             }
                         }.getOrNull()
                     }
+                preparing = false
                 if (file == null) {
-                    pending = null
                     Toast.makeText(context, getString(Res.string.export_failed), Toast.LENGTH_SHORT).show()
                 } else {
                     pending = file.name
