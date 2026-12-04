@@ -5519,4 +5519,11 @@
     <string name="dark_lyrics_export_lrc">Export LRC</string>
     <string name="dark_lyrics_save_lrc">Save LRC file</string>
     <string name="dark_lyrics_export_hint">LRC exports line timings. Your saved edits retain word timings, translations and other metadata in MLX.</string>
+    <string name="dark_home_recent">Recently played</string>
+    <string name="dark_home_continue">Continue listening</string>
+    <string name="dark_home_playlists">My playlists</string>
+    <string name="dark_home_frequent">Listen often</string>
+    <string name="dark_home_discovery">Discovery</string>
+    <string name="dark_home_start">Your listening activity will appear here as you play music. Explore your library or discover something new below.</string>
+    <string name="dark_home_library">Open my library</string>
 </resources>

@@ -2,7 +2,7 @@ name: DARK Android alpha
 
 on:
   push:
-    branches: [fix/dark-lyrics-timing]
+    branches: [fix/dark-lyrics-timing, feat/dark-personal-home]
     tags: ['dark-release-v*']
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'xenbW/DARK' && github.ref == 'refs/heads/fix/dark-lyrics-timing'
+    if: github.repository == 'xenbW/DARK' && (github.ref == 'refs/heads/fix/dark-lyrics-timing' || github.ref == 'refs/heads/feat/dark-personal-home')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -93,10 +93,10 @@ jobs:
             "-PappVersion=$DARK_VERSION" "-PdarkVersionCode=$DARK_VERSION_CODE" \
             "-PdarkDebugKeystore=$DARK_DEBUG_KEYSTORE_PATH"
 
-      - name: Run shared lyrics and editor regression tests
+      - name: Run shared lyrics, editor and home regression tests
         run: |
           ./gradlew :shared:desktopTest \
-            --tests '*Lyrics*' --tests '*LegacyLyricsTest' --tests '*Mlx*' \
+            --tests '*Lyrics*' --tests '*LegacyLyricsTest' --tests '*Mlx*' --tests '*PersonalHomeTest' \
             --init-script .github/gradle/dark-tests.init.gradle \
             --no-daemon --no-scan --no-configuration-cache --max-workers=2
 
@@ -191,7 +191,7 @@ jobs:
           set -euo pipefail
           run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/dark-android-alpha.yml/runs" \
             --method GET -f head_sha="$GITHUB_SHA" -f status=success -f per_page=100 \
-            --jq '[.workflow_runs[] | select(.head_branch == "fix/dark-lyrics-timing")][0].id // empty')
+            --jq '[.workflow_runs[] | select(.head_branch == "fix/dark-lyrics-timing" or .head_branch == "feat/dark-personal-home")][0].id // empty')
           test -n "$run_id" || { echo "No successful DARK verification run for this commit" >&2; exit 1; }
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" \
             --jq '[.jobs[] | select(.name == "upgrade-compatibility" and .conclusion == "success")] | length')" = 1
