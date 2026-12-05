@@ -2,6 +2,24 @@
 
 This work continues draft PR #1 from commit `6c5e8c9`. The owner installed its review APK, versionCode 168, over the original installation without losing data. That confirms installation compatibility on that device, not resolution of the playback or lyrics incidents.
 
+## Galaxy S24 Ultra feedback on review 172
+
+The owner installed review 172 over the previous installation without uninstalling. On December 5, they reported:
+
+| Recording | Observed behavior in the tested passage |
+| --- | --- |
+| Heaven Tonight, HIM | Synchronized without adjustments |
+| Boyfriend, Dove Cameron | Initially late; after Mark start, following lines matched during the tested passage |
+| Superstar, A2O Soul | Synchronized without adjustments |
+| Dancing in the Dark, A2O Soul | Initially late; after Mark start, lines and individual words matched |
+| PERO NO TE ENAMORES, Fuerza Regida | Synchronized without adjustments |
+
+These are device observations, not full-song test results. Recovery of those particular manual edits after reopening remains unverified. Mark start changes the selected verse and its internal word timings; this observation is not evidence that all verses received a global shift. The editor's explicit global-shift action remains separate.
+
+No spontaneous pause was observed during the reported Echo Dot test. Test duration and active route details were not recorded, and the Xiaomi speaker was unavailable. No new failure log exists. Keep the pause investigation open until further route combinations and longer listening have been checked; do not attribute it to Bluetooth or declare it resolved.
+
+The personal Home sections appeared in the requested order. Artwork, title consistency and Spanish localization need further review. Existing favorites, playlists, history and lyric corrections must remain intact during that work.
+
 ## Reported cases and evidence
 
 | Recording | Owner's observation | Verification still required |
@@ -30,7 +48,17 @@ The review adds explicit recovery for user Play in terminal states and preserves
 
 ## Reproduced checks
 
-Before the clock and timeline changes, two native-clock tests and one primary-versus-romanization test failed. A native sequence of 21 s, 90 s, 24 s still published 90 s. Primary intervals 21–23 s and 24–26 s became 1–99 s when auxiliary timings were added. After correction, the local connected playback suite passed 99 tests and the shared lyrics/home suite passed 357 tests. The existing repeated-recovery protection was retained. These are synthetic and native API reproductions, not recordings of the reported songs.
+Before the clock and timeline changes, two native-clock tests and one primary-versus-romanization test failed. A native sequence of 21 s, 90 s, 24 s still published 90 s. Primary intervals 21–23 s and 24–26 s became 1–99 s when auxiliary timings were added. After correction, the local Android playback unit suite passed 99 tests and the shared lyrics/home suite passed 357 tests. The existing repeated-recovery protection was retained. These are synthetic and native API reproductions, not recordings of the reported songs.
+
+Review 172 passed 4,039 tests with one external-service check skipped, compilation, Android Lint and formatting. Lint retained the baseline's 36 warnings and one hint. API 35 accepted an update from review 168 to 172 and retained a private data probe. This install check does not verify the owner's actual edited lyrics or physical audio routing.
+
+`UserLyricsTimingReopenTest` exercises a file-backed Room database across separate database instances. It covers stamped primary and auxiliary words, repeated verses, immediate editor flush before scope cancellation, global and selected-line shifts, offsets, local priority in audio/video lookup, explicit provider switching and recovery of the stashed User version. Its results must be reported separately from Samsung verification.
+
+On December 5, the targeted desktop run passed all 34 editor, local-lyrics and clock checks, including both new reopen tests. Its 78 embedded-server checks also passed. This follow-up changes tests and evidence only; it does not modify playback, stored data or the notification UI. Review 172 remains the installed functional reference.
+
+## Device persistence check still required
+
+For Boyfriend and Dancing in the Dark, note a corrected verse and its time, leave the editor normally, play another song and return. Confirm both line and word timing. Then pause, close and reopen DARK and repeat without clearing storage or reinstalling. Export the corrected MLX before any reset. If a different provider is deliberately selected, DARK stashes the local fork; choose User to recover it. That explicit switch must not be mistaken for automatic loss of corrections.
 
 ## Local diagnostics and regression checks
 
