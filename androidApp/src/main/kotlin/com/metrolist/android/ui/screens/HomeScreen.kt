@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,6 +80,13 @@ import com.metrolist.android.viewmodels.HomeViewModel
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.dark_home_continue
+import com.metrolist.shared.generated.resources.dark_home_discovery
+import com.metrolist.shared.generated.resources.dark_home_frequent
+import com.metrolist.shared.generated.resources.dark_home_library
+import com.metrolist.shared.generated.resources.dark_home_playlists
+import com.metrolist.shared.generated.resources.dark_home_recent
+import com.metrolist.shared.generated.resources.dark_home_start
 import com.metrolist.shared.generated.resources.error_occurred
 import com.metrolist.shared.generated.resources.home_load_failed
 import com.metrolist.shared.generated.resources.home_offline_empty
@@ -95,7 +103,10 @@ import com.metrolist.shared.model.BrowseItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.isAvailableOffline
+import com.metrolist.shared.settings.HiddenHomeItems
+import com.metrolist.shared.settings.HomeContentFilter
 import com.metrolist.shared.settings.LibraryFilterType
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
@@ -105,7 +116,9 @@ import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.LocalRootContentActive
 import com.metrolist.shared.ui.screens.HomeContent
 import com.metrolist.shared.ui.screens.HomeShelf
+import com.metrolist.shared.ui.screens.PersonalHomeText
 import com.metrolist.shared.ui.screens.homeContentText
+import com.metrolist.shared.ui.screens.personalHomeShelves
 import com.metrolist.shared.ui.tv.RequestTvFocus
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
@@ -144,6 +157,7 @@ fun HomeScreen(
     val rootActive = LocalRootContentActive.current
     val context = LocalContext.current
     val uiState by viewModel.shared.uiState.collectAsStateWithLifecycle()
+    val personalActivity by viewModel.personalActivity.collectAsStateWithLifecycle()
     val startupPresentation = LocalStartupPresentation.current
     SideEffect { startupPresentation?.homeCacheReady = !uiState.isRestoringCache }
     val playerConnection = LocalPlayerConnection.current
@@ -228,121 +242,177 @@ fun HomeScreen(
     }
 
     val homeContent: @Composable () -> Unit = {
-        val sharedText = homeContentText()
-        HomeContent(
-            uiState = uiState,
-            shelfCache = viewModel.shared.shelfCache,
-            onLoadMore = viewModel.shared::loadMoreSections,
-            text = sharedText,
-            onVideoItemClick = { item ->
-                when (item) {
-                    is SongItem -> playSong(item, playerConnection, scope)
-                    is BrowseItem -> onNavigateToVideoBrowse(item.id, item.params, item.title)
-                    else -> Unit
-                }
-            },
-            onItemClick = { item ->
-                handleItemClick(
-                    item,
-                    onNavigateToAlbum,
-                    onNavigateToArtist,
-                    onNavigateToPlaylist,
-                    onNavigateToPodcast,
-                    playerConnection,
-                    scope,
-                    onNavigateToBrowse,
-                    startVideo = false,
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val sharedText = homeContentText()
+            val personalText =
+                PersonalHomeText(
+                    stringResource(Res.string.dark_home_recent),
+                    stringResource(Res.string.dark_home_continue),
+                    stringResource(Res.string.dark_home_playlists),
+                    stringResource(Res.string.dark_home_frequent),
+                    stringResource(Res.string.dark_home_discovery),
                 )
-            },
-            onItemLongClick = { selectedMenuItem = it },
-            onShuffleSongs = { songs -> playerConnection?.shuffleQueue(songs, queueTitle = sharedText.shuffle) },
-            onPlaySongs = { songs -> playerConnection?.playQueue(songs, queueTitle = sharedText.quickPicks) },
-            onLibraryClick = onNavigateToLibrary,
-            onLocalShelfClick = onNavigateToHomeSection,
-            onArtistClick = { artistId -> onNavigateToArtist(artistId) },
-            onPlayAlbum = { album ->
-                playerConnection?.playAlbum(album.id, album.title)
-            },
-            isItemEnabled = isHomeItemEnabled,
-            onShowSurpriseMenu = { showSpeedDialSurpriseMenu = true },
-            currentSongId = remember(currentSong) { derivedStateOf { currentSong.value?.id } },
-            isPlaying = isPlaying,
-            isLandscape = isLandscape,
-            speedDialSurpriseAtEndOfFirstPage = true,
-            listState = listState,
-            contentPadding =
-                PaddingValues(
-                    top = topPadding,
-                    bottom = miniPlayerInset + 16.dp,
-                ),
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned {
-                        startupPresentation?.homeLaidOut = true
-                    }.focusGroup()
-                    .focusRestorer(),
-            header = {
-                if (isTv) {
-                    item(key = "tv_refresh") {
-                        Button(
-                            onClick = {
-                                isRefreshing = true
-                                viewModel.shared.refresh { isRefreshing = false }
-                            },
-                            enabled = rootActive && !showTopRefreshIndicator,
-                            modifier =
-                                Modifier
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    .focusRequester(initialTvFocusRequester)
-                                    .tvFocusHighlight(),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text(stringResource(if (showTopRefreshIndicator) Res.string.refreshing else Res.string.refresh))
-                        }
+            val discovery = viewModel.shared.shelfCache.build(uiState, sharedText, maxWidth)
+            val homeFilter = remember(Settings.shared.hiddenHomeItemsJson) { HomeContentFilter(HiddenHomeItems.all()) }
+            val visibleActivity =
+                remember(personalActivity, homeFilter) {
+                    personalActivity.copy(
+                        recent = homeFilter.filterItems(personalActivity.recent),
+                        playlists = homeFilter.filterItems(personalActivity.playlists),
+                        frequent = homeFilter.filterItems(personalActivity.frequent),
+                    )
+                }
+            val shelves =
+                remember(
+                    visibleActivity,
+                    currentSong.value,
+                    discovery,
+                    personalText,
+                    homeFilter,
+                    uiState.selectedChip,
+                ) {
+                    if (uiState.selectedChip == null) {
+                        personalHomeShelves(
+                            visibleActivity,
+                            currentSong.value,
+                            discovery,
+                            personalText,
+                            isVisible = { !homeFilter.hides(it) },
+                        )
+                    } else {
+                        discovery
                     }
                 }
-                when {
-                    uiState.showLoadingPlaceholder -> {
-                        item(key = "home_loading") {
-                            HomeLoadingPlaceholder(isLandscape = isLandscape)
-                        }
+            HomeContent(
+                shelves = shelves,
+                uiState = uiState,
+                shelfCache = viewModel.shared.shelfCache,
+                onLoadMore = viewModel.shared::loadMoreSections,
+                text = sharedText,
+                onVideoItemClick = { item ->
+                    when (item) {
+                        is SongItem -> playSong(item, playerConnection, scope)
+                        is BrowseItem -> onNavigateToVideoBrowse(item.id, item.params, item.title)
+                        else -> Unit
                     }
-
-                    isOffline && uiState.hasNoHomeContent() -> {
-                        item(key = "home_offline") {
-                            Text(stringResource(Res.string.home_offline_empty), modifier = Modifier.padding(24.dp))
-                        }
+                },
+                onItemClick = { item ->
+                    if (uiState.selectedChip == null && item is SongItem && item.id == currentSong.value?.id) {
+                        if (!isPlaying.value) playerConnection?.togglePlayPause()
+                    } else {
+                        handleItemClick(
+                            item,
+                            onNavigateToAlbum,
+                            onNavigateToArtist,
+                            onNavigateToPlaylist,
+                            onNavigateToPodcast,
+                            playerConnection,
+                            scope,
+                            onNavigateToBrowse,
+                            startVideo = false,
+                        )
                     }
-
-                    !isOffline && !uiState.error.isNullOrBlank() -> {
-                        item {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
+                },
+                onItemLongClick = { selectedMenuItem = it },
+                onShuffleSongs = { songs -> playerConnection?.shuffleQueue(songs, queueTitle = sharedText.shuffle) },
+                onPlaySongs = { songs -> playerConnection?.playQueue(songs, queueTitle = sharedText.quickPicks) },
+                onLibraryClick = onNavigateToLibrary,
+                onLocalShelfClick = onNavigateToHomeSection,
+                onArtistClick = { artistId -> onNavigateToArtist(artistId) },
+                onPlayAlbum = { album ->
+                    playerConnection?.playAlbum(album.id, album.title)
+                },
+                isItemEnabled = isHomeItemEnabled,
+                onShowSurpriseMenu = { showSpeedDialSurpriseMenu = true },
+                currentSongId = remember(currentSong) { derivedStateOf { currentSong.value?.id } },
+                isPlaying = isPlaying,
+                isLandscape = isLandscape,
+                speedDialSurpriseAtEndOfFirstPage = true,
+                listState = listState,
+                contentPadding =
+                    PaddingValues(
+                        top = topPadding,
+                        bottom = miniPlayerInset + 16.dp,
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned {
+                            startupPresentation?.homeLaidOut = true
+                        }.focusGroup()
+                        .focusRestorer(),
+                header = {
+                    if (isTv) {
+                        item(key = "tv_refresh") {
+                            Button(
+                                onClick = {
+                                    isRefreshing = true
+                                    viewModel.shared.refresh { isRefreshing = false }
+                                },
+                                enabled = rootActive && !showTopRefreshIndicator,
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .focusRequester(initialTvFocusRequester)
+                                        .tvFocusHighlight(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
-                                Text(stringResource(Res.string.error_occurred))
-                                ErrorBox(stringResource(Res.string.home_load_failed))
-                                TextButton(onClick = { viewModel.shared.refresh {} }, shapes = ButtonDefaults.shapes()) {
-                                    Text(stringResource(Res.string.try_again))
-                                }
+                                Text(stringResource(if (showTopRefreshIndicator) Res.string.refreshing else Res.string.refresh))
                             }
                         }
                     }
-
-                    else -> {
-                        item {
-                            ChipShelf(
-                                options = uiState.chips,
-                                selectedOption = selectedChip,
-                                onSelectionChange = viewModel.shared::toggleChip,
-                                label = { it.title },
-                                modifier = Modifier.padding(top = 1.dp),
-                            )
+                    if (uiState.selectedChip == null && !personalActivity.isLoading &&
+                        personalActivity.recent.isEmpty() && currentSong.value == null
+                    ) {
+                        item(key = "dark_home_start") {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(stringResource(Res.string.dark_home_start))
+                                TextButton(onClick = { onNavigateToLibrary(null) }) { Text(stringResource(Res.string.dark_home_library)) }
+                            }
                         }
                     }
-                }
-            },
-        )
+                    when {
+                        uiState.showLoadingPlaceholder && shelves.isEmpty() -> {
+                            item(key = "home_loading") {
+                                HomeLoadingPlaceholder(isLandscape = isLandscape)
+                            }
+                        }
+
+                        isOffline && uiState.hasNoHomeContent() && shelves.isEmpty() -> {
+                            item(key = "home_offline") {
+                                Text(stringResource(Res.string.home_offline_empty), modifier = Modifier.padding(24.dp))
+                            }
+                        }
+
+                        !isOffline && !uiState.error.isNullOrBlank() -> {
+                            item {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                ) {
+                                    Text(stringResource(Res.string.error_occurred))
+                                    ErrorBox(stringResource(Res.string.home_load_failed))
+                                    TextButton(onClick = { viewModel.shared.refresh {} }, shapes = ButtonDefaults.shapes()) {
+                                        Text(stringResource(Res.string.try_again))
+                                    }
+                                }
+                            }
+                        }
+
+                        else -> {
+                            item {
+                                ChipShelf(
+                                    options = uiState.chips,
+                                    selectedOption = selectedChip,
+                                    onSelectionChange = viewModel.shared::toggleChip,
+                                    label = { it.title },
+                                    modifier = Modifier.padding(top = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        }
     }
 
     Box(
