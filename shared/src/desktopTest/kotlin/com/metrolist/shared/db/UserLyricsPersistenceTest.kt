@@ -14,6 +14,7 @@ import com.metrolist.shared.repository.USER_LYRICS_PROVIDER
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -32,7 +33,10 @@ class UserLyricsPersistenceTest {
         runTest {
             val path = Files.createTempFile("user-lyrics", ".db")
             Files.delete(path)
-            val database = getDesktopDatabaseBuilder(path.toFile()).build()
+            val database =
+                getDesktopDatabaseBuilder(path.toFile())
+                    .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
+                    .build()
             val client = HttpClient(MockEngine { error("No translation expected") })
             var fetches = 0
             val fetcher =

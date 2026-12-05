@@ -47,6 +47,8 @@ import com.metrolist.shared.settings.displayName
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.utils.canonicalArtworkUrl
+import com.metrolist.shared.youtube.playback.PlaybackEventKind
+import com.metrolist.shared.youtube.playback.PlaybackEventLog
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -555,6 +557,7 @@ class MediaSessionPlayer(
     override fun prepare() { }
 
     override fun play() {
+        PlaybackEventLog.info(PlaybackEventKind.PLAYER, "Android system media Play requested.")
         if (isPlaybackLockedProvider()) return
         if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.PLAY), expectedQueue = musicPlayer.queueSnapshot())) return
         setTerminalError(null)
@@ -566,6 +569,7 @@ class MediaSessionPlayer(
     }
 
     override fun pause() {
+        PlaybackEventLog.info(PlaybackEventKind.PLAYER, "Android system media Pause requested.")
         if (isPlaybackLockedProvider()) return
         if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.PAUSE))) return
         if (remotePlaybackState?.value?.isConnected == true) onRemotePlaybackChange(false) else musicPlayer.pause()

@@ -957,6 +957,34 @@ class PlayerLyricsRetryTest {
         }
 
     @Test
+    fun timedUserCorrectionsAreNotRemappedToVideoSegments() =
+        withLyricsPlayer { vm, controller, _, _ ->
+            val song = requireNotNull(controller.state.value.currentSong)
+            controller.state.value = controller.state.value.copy(isVideoModeActive = true)
+            vm.uiState.first { it.isVideoModeActive }
+            val edited = "[00:21.00]First corrected line\n[00:24.00]Second corrected line"
+            vm.saveCustomLyrics(song.id, edited)
+            vm.uiState.first { it.rawLyrics == edited }
+            delay(500)
+            assertEquals(USER_LYRICS_PROVIDER, vm.uiState.value.lyricsProvider)
+            assertEquals(
+                listOf(21_000L, 24_000L),
+                vm.uiState.value.lyrics
+                    .map { it.time },
+            )
+            controller.state.value = controller.state.value.copy(isVideoModeActive = false)
+            vm.uiState.first { !it.isVideoModeActive }
+            controller.state.value = controller.state.value.copy(isVideoModeActive = true)
+            vm.uiState.first { it.isVideoModeActive }
+            delay(500)
+            assertEquals(
+                listOf(21_000L, 24_000L),
+                vm.uiState.value.lyrics
+                    .map { it.time },
+            )
+        }
+
+    @Test
     fun videoCompletionCannotReplaceLyricsAfterSwitchingBackToAudio() {
         val requested = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()

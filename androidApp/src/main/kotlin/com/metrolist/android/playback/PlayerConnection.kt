@@ -970,10 +970,12 @@ class PlayerConnection(
     override fun togglePlayPause() {
         if (deferUntilConnected { togglePlayPause() }) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
+        val localPlayer = musicService?.player
+        val pauseRequested =
+            _castState.value.takeIf { it.isConnected }?.isPlaying
+                ?: (localPlayer != null && shouldPauseForToggle(localPlayer.wantsPlayback, localPlayer.playbackStateFlow.value))
         val action =
-            if (_castState.value.takeIf { it.isConnected }?.isPlaying
-                ?: (musicService?.player?.wantsPlayback == true)
-            ) {
+            if (pauseRequested) {
                 DcPlaybackAction.PAUSE
             } else {
                 DcPlaybackAction.PLAY
@@ -982,7 +984,7 @@ class PlayerConnection(
         val service = musicService ?: return
         if (_castState.value.isConnected) {
             service.toggleCastPlayback()
-        } else if (service.player.wantsPlayback) {
+        } else if (pauseRequested) {
             service.player.pause()
         } else if (service.player.retryPendingQueuePlayback()) {
             return

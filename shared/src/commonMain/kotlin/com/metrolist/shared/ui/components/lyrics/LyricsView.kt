@@ -137,6 +137,8 @@ import com.metrolist.shared.ui.utils.DragScrollableColumn
 import com.metrolist.shared.ui.utils.artworkVerticalProgressiveBlur
 import com.metrolist.shared.ui.utils.fadingEdge
 import com.metrolist.shared.utils.isDesktop
+import com.metrolist.shared.youtube.playback.PlaybackEventKind
+import com.metrolist.shared.youtube.playback.PlaybackEventLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -481,6 +483,34 @@ fun LyricsView(
             }
         }
     val syncSnapshot by syncSnapshotState
+    LaunchedEffect(currentSongKey, provider, syncSnapshot.primaryLineIndex, effectiveOffsetMs, lyricsRetimed) {
+        if (clockEnabled) {
+            PlaybackEventLog.info(
+                PlaybackEventKind.SYNC,
+                "Lyrics active line changed.",
+                videoId = songId as? String,
+                details =
+                    mapOf(
+                        "provider" to provider.orEmpty(),
+                        "playerPositionMs" to (positionReader?.invoke() ?: positionFlow.value).toString(),
+                        "lyricsPositionMs" to lyricsPositionState.value.toString(),
+                        "lineIndex" to syncSnapshot.primaryLineIndex.toString(),
+                        "activeLines" to syncSnapshot.activeLineIndices.joinToString(","),
+                        "sampledPositionMs" to positionFlow.value.toString(),
+                        "isCasting" to isCasting.toString(),
+                        "isPlaying" to isPlaying.toString(),
+                        "lineStartMs" to lyrics.getOrNull(syncSnapshot.primaryLineIndex)?.time.toString(),
+                        "songOffsetMs" to timingOffsetMs.toString(),
+                        "globalOffsetMs" to globalOffsetMs.toString(),
+                        "effectiveOffsetMs" to effectiveOffsetMs.toString(),
+                        "retimed" to lyricsRetimed.toString(),
+                        "realTiming" to lyricsActiveByRealTiming.toString(),
+                        "wordTiming" to isWordByWord.toString(),
+                        "playbackSpeed" to playbackSpeed.toString(),
+                    ),
+            )
+        }
+    }
     val seekRequestSnapshot = remember(pendingSeekLineIndex) { Snapshot.withoutReadObservation { syncSnapshot } }
     LaunchedEffect(pendingSeekLineIndex, syncSnapshot) {
         val requestedLine = pendingSeekLineIndex ?: return@LaunchedEffect

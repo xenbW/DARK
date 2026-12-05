@@ -3051,6 +3051,18 @@ class MusicService :
                 setOf(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP, Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
             ) {
                 playbackBenchmark.cancel()
+                PlaybackEventLog.info(
+                    PlaybackEventKind.PLAYER,
+                    "Android media controller command requested.",
+                    videoId = player.currentSong.value?.id,
+                    details =
+                        mapOf(
+                            "controllerPackage" to controller.packageName,
+                            "playerCommand" to playerCommand.toString(),
+                            "wantsPlayback" to player.wantsPlayback.toString(),
+                            "playbackState" to player.playbackState.toString(),
+                        ),
+                )
             }
             return super.onPlayerCommandRequest(session, controller, playerCommand)
         }

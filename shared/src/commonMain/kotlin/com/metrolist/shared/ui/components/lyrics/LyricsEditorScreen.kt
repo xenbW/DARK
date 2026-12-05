@@ -4,6 +4,7 @@ package com.metrolist.shared.ui.components.lyrics
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +67,14 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.copy
+import com.metrolist.shared.generated.resources.dark_lyrics_all_scope
+import com.metrolist.shared.generated.resources.dark_lyrics_export_hint
+import com.metrolist.shared.generated.resources.dark_lyrics_export_lrc
+import com.metrolist.shared.generated.resources.dark_lyrics_save_lrc
+import com.metrolist.shared.generated.resources.dark_lyrics_scope_hint
+import com.metrolist.shared.generated.resources.dark_lyrics_selected_scope
+import com.metrolist.shared.generated.resources.dark_lyrics_shift
+import com.metrolist.shared.generated.resources.dark_lyrics_stamp_next
 import com.metrolist.shared.generated.resources.delete
 import com.metrolist.shared.generated.resources.lyrics_editor_delete_line
 import com.metrolist.shared.generated.resources.lyrics_editor_earlier
@@ -84,6 +94,8 @@ import com.metrolist.shared.generated.resources.lyrics_editor_shift_all_later
 import com.metrolist.shared.generated.resources.lyrics_editor_sync
 import com.metrolist.shared.generated.resources.lyrics_editor_title
 import com.metrolist.shared.generated.resources.lyrics_editor_undo
+import com.metrolist.shared.generated.resources.pause
+import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.retry
 import com.metrolist.shared.repository.LyricsEditorAutosave
 import com.metrolist.shared.repository.LyricsRepository
@@ -97,6 +109,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
@@ -108,6 +122,7 @@ fun LyricsEditorScreen(
     rawLyrics: String,
     onChanged: () -> Unit,
     onDismiss: () -> Unit,
+    onExportLrc: ((String) -> Unit)? = null,
 ) {
     val repository = remember { KoinPlatform.getKoin().get<LyricsRepository>() }
     val scope = remember(songId) { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
@@ -117,6 +132,10 @@ fun LyricsEditorScreen(
     var revision by remember(songId) { mutableIntStateOf(0) }
     var ready by remember(songId) { mutableStateOf(false) }
     var busy by remember(songId) { mutableStateOf(false) }
+    var allLines by remember(songId) { mutableStateOf(false) }
+    var shiftDialog by remember { mutableStateOf(false) }
+    var shiftText by remember { mutableStateOf("") }
+    var exportLrc by remember { mutableStateOf(true) }
     var more by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
@@ -127,6 +146,10 @@ fun LyricsEditorScreen(
     val textFieldState = textState.field
     val failed by autosave.failed.collectAsState()
     val playback = LocalPlaybackController.current
+    val playbackStatus by remember(playback) {
+        playback.state.map { it.currentSong?.id to it.isPlaying }.distinctUntilChanged()
+    }.collectAsState(playback.state.value.let { it.currentSong?.id to it.isPlaying })
+    val matchingSong = playbackStatus.first == songId
     val clipboard = LocalClipboard.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -233,6 +256,14 @@ fun LyricsEditorScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
+                    actions = {
+                        IconButton(onClick = { playback.togglePlayPause() }, enabled = matchingSong && !busy) {
+                            Icon(
+                                if (playbackStatus.second) MetrolistIcons.Filled.Pause else MetrolistIcons.Filled.PlayArrow,
+                                stringResource(if (playbackStatus.second) Res.string.pause else Res.string.play),
+                            )
+                        }
+                    },
                     navigationIcon = {
                         IconButton(
                             onClick = ::close,
@@ -244,10 +275,10 @@ fun LyricsEditorScreen(
             bottomBar = {
                 BottomAppBar {
                     TextButton(onClick = {
-                        update { editor.shift(-500) }
+                        update { editor.shift(-500, all = allLines) }
                     }, enabled = ready && !busy && current.isValid) { Text(stringResource(Res.string.lyrics_editor_earlier)) }
                     TextButton(onClick = {
-                        update { editor.shift(500) }
+                        update { editor.shift(500, all = allLines) }
                     }, enabled = ready && !busy && current.isValid) { Text(stringResource(Res.string.lyrics_editor_later)) }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = {
@@ -308,7 +339,20 @@ fun LyricsEditorScreen(
                                     false
                                 ; update { editor.shift(500, all = true) }
                             })
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.lyrics_editor_sync)) }, onClick = {
+                            DropdownMenuItem(text = {
+                                Text(
+                                    stringResource(Res.string.dark_lyrics_shift),
+                                )
+                            }, enabled = current.isValid, onClick = {
+                                more = false
+                                shiftText = ""
+                                shiftDialog = true
+                            })
+                            DropdownMenuItem(text = {
+                                Text(
+                                    stringResource(Res.string.lyrics_editor_sync),
+                                )
+                            }, enabled = matchingSong, onClick = {
                                 more = false
                                 update { editor.timestamp(playback.currentPositionMs()) }
                             })
@@ -341,6 +385,26 @@ fun LyricsEditorScreen(
                 if (!ready) {
                     CircularProgressIndicator()
                 } else {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        FilterChip(
+                            selected = !allLines,
+                            onClick = { allLines = false },
+                            label = { Text(stringResource(Res.string.dark_lyrics_selected_scope)) },
+                        )
+                        FilterChip(
+                            selected = allLines,
+                            onClick = { allLines = true },
+                            label = { Text(stringResource(Res.string.dark_lyrics_all_scope)) },
+                        )
+                    }
+                    Text(
+                        stringResource(Res.string.dark_lyrics_scope_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    TextButton(enabled = matchingSong && !busy, onClick = {
+                        update { editor.timestampAndAdvance(playback.currentPositionMs()) }
+                    }) { Text(stringResource(Res.string.dark_lyrics_stamp_next)) }
                     if (failed) {
                         Text(
                             stringResource(Res.string.lyrics_editor_save_error),
@@ -411,19 +475,63 @@ fun LyricsEditorScreen(
         )
     }
     PopupVisibility(visible = exporting) {
+        val exportedText = remember(current.document, exportLrc) { if (exportLrc) current.lrc else current.json }
         AlertDialog(
             onDismissRequest = { exporting = false },
-            title = { Text(stringResource(Res.string.lyrics_editor_export)) },
-            text = { OutlinedTextField(value = current.json, onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth()) },
+            title = { Text(stringResource(if (exportLrc) Res.string.dark_lyrics_export_lrc else Res.string.lyrics_editor_export)) },
+            text = {
+                Column {
+                    FlowRow {
+                        FilterChip(
+                            selected = exportLrc,
+                            onClick = { exportLrc = true },
+                            label = { Text(stringResource(Res.string.dark_lyrics_export_lrc)) },
+                        )
+                        FilterChip(
+                            selected = !exportLrc,
+                            onClick = { exportLrc = false },
+                            label = { Text(stringResource(Res.string.lyrics_editor_export)) },
+                        )
+                    }
+                    Text(stringResource(Res.string.dark_lyrics_export_hint))
+                    OutlinedTextField(value = exportedText, onValueChange = {
+                    }, readOnly = true, modifier = Modifier.fillMaxWidth())
+                    if (onExportLrc != null && exportLrc) {
+                        TextButton(onClick = { onExportLrc(exportedText) }) { Text(stringResource(Res.string.dark_lyrics_save_lrc)) }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        clipboard.setText(current.json)
+                        clipboard.setText(exportedText)
                         exporting = false
                     }
                 }) { Text(stringResource(Res.string.copy)) }
             },
             dismissButton = { TextButton(onClick = { exporting = false }) { Text(stringResource(Res.string.cancel)) } },
+        )
+    }
+    PopupVisibility(visible = shiftDialog) {
+        val delta = shiftText.toLongOrNull()
+        AlertDialog(
+            onDismissRequest = { shiftDialog = false },
+            title = { Text(stringResource(Res.string.dark_lyrics_shift)) },
+            text = {
+                OutlinedTextField(
+                    value = shiftText,
+                    onValueChange = { shiftText = it },
+                    isError =
+                        shiftText.isNotEmpty() && delta == null,
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = delta != null, onClick = {
+                    update { editor.shift(requireNotNull(delta), all = true) }
+                    shiftDialog = false
+                }) { Text(stringResource(Res.string.dark_lyrics_all_scope)) }
+            },
+            dismissButton = { TextButton(onClick = { shiftDialog = false }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
     PopupVisibility(visible = reverting) {

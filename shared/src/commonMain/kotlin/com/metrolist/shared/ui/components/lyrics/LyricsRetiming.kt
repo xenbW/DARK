@@ -117,19 +117,14 @@ internal fun buildLyricsTimelineItems(
                 val lineIdx = item.index
                 val words = entry.words
                 val romanWords = entry.romanizedWords
+                // Romanization is an auxiliary display track; it must not retime valid primary words.
+                val timingWords = words?.takeIf { source -> source.any { it.endTime > it.startTime } } ?: romanWords
                 val wordsStartMs =
-                    min(
-                        words?.filter { it.endTime > it.startTime }?.minOfOrNull { (it.startTime * 1000.0).roundToLong() }
-                            ?: Long.MAX_VALUE,
-                        romanWords?.filter { it.endTime > it.startTime }?.minOfOrNull { (it.startTime * 1000.0).roundToLong() }
-                            ?: Long.MAX_VALUE,
-                    )
+                    timingWords
+                        ?.filter { it.endTime > it.startTime }
+                        ?.minOfOrNull { (it.startTime * 1000.0).roundToLong() } ?: Long.MAX_VALUE
                 val startMs = if (wordsStartMs != Long.MAX_VALUE) min(entry.time, wordsStartMs) else entry.time
-                val wordsEndMs =
-                    max(
-                        words?.maxOfOrNull { (it.endTime * 1000.0).roundToLong() } ?: Long.MIN_VALUE,
-                        romanWords?.maxOfOrNull { (it.endTime * 1000.0).roundToLong() } ?: Long.MIN_VALUE,
-                    )
+                val wordsEndMs = timingWords?.maxOfOrNull { (it.endTime * 1000.0).roundToLong() } ?: Long.MIN_VALUE
                 val explicitEndMs =
                     when {
                         entry.endTime != null && wordsEndMs != Long.MIN_VALUE -> max(entry.endTime, wordsEndMs)
@@ -170,7 +165,7 @@ internal fun buildLyricsTimelineItems(
                                     .isNotBlank()
                         } == true
 
-                val mainWordsSource = words?.takeIf { it.isNotEmpty() } ?: romanWords.orEmpty()
+                val mainWordsSource = timingWords.orEmpty()
                 val mainWordsFiltered =
                     mainWordsSource.filter { !it.isBackground && !it.isLineTimed && it.endTime > it.startTime }
                 val ranges = LongArray(mainWordsFiltered.size * 2)
