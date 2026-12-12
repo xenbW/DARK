@@ -243,6 +243,7 @@ fun LyricsView(
     playbackSpeed: Float = Settings.shared.playbackSpeed,
     timingOffsetMs: Int = 0,
     lyricsRetimed: Boolean = false,
+    syncUnavailableText: String? = null,
     isPlaying: Boolean = false,
     onSeek: (Long, PlaybackSeekSource) -> Unit,
     modifier: Modifier = Modifier,
@@ -1227,6 +1228,16 @@ fun LyricsView(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(top = fadeTop, bottom = fadeBottom),
                             ) {
+                                if (syncUnavailableText != null) {
+                                    item(key = "timing_unavailable") {
+                                        Text(
+                                            text = syncUnavailableText,
+                                            color = secondaryTextColor,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                                        )
+                                    }
+                                }
                                 itemsIndexed(lyrics, key = { index, _ -> index }) { index, entry ->
                                     Text(
                                         text = entry.text,

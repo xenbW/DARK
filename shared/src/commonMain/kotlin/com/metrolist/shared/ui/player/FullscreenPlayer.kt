@@ -673,7 +673,7 @@ private fun SubtitleOverlay(
     val latestOffset by rememberUpdatedState(boundedOffset)
     val resetLabel = stringResource(Res.string.reset)
     val latestOnOffsetChange by rememberUpdatedState(onOffsetChange)
-    val lyrics = uiState.lyrics
+    val lyrics = uiState.playbackLyrics
     if (!LyricsUtils.hasPlaybackTiming(lyrics)) return
     val lyricsOffsetMs = uiState.lyricsOffsetMs
     val playerSession = LocalPlayerSession.current

@@ -89,12 +89,15 @@ private fun providerPriority(
 ): Int =
     providers
         .indexOf(
-            if (provider == "YouTube Subtitle") {
+            if (provider.equals("YouTube Subtitle", ignoreCase = true) || provider.equals("YouTube subtitles", ignoreCase = true)) {
                 LyricsProvider.YOUTUBESUBTITLE
             } else {
                 LyricsProvider.parseTokenFromSettings(provider.substringBefore('/'))
             },
         ).takeIf { it >= 0 } ?: Int.MAX_VALUE
+
+internal fun isVideoLyricsProvider(provider: String?): Boolean =
+    provider != null && providerPriority(provider, VIDEO_SPECIFIC_LYRICS_PROVIDERS) != Int.MAX_VALUE
 
 internal fun prefersLyrics(
     candidate: LyricsWithProviderModel,
@@ -736,7 +739,10 @@ class LyricsRepository(
                 ?.takeIf {
                     it.provider != LyricsEntity.LYRICS_NOT_FOUND && it.lyrics.isNotBlank() &&
                         (
-                            it.isLegacyProtected || isLocalLyricsProvider(it.provider) ||
+                            (
+                                it.isUserSelected || isLocalLyricsProvider(it.provider) ||
+                                    providerPriority(it.provider, providers) != Int.MAX_VALUE
+                            ) &&
                                 usableProviderLyrics(LyricsUtils.parseLyrics(it.lyrics))
                         )
                 }?.let { LyricsWithProviderModel(it.lyrics, it.provider, isUserSelected = it.isUserSelected || it.isLegacyProtected) }
