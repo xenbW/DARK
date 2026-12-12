@@ -1762,7 +1762,7 @@ class PlayerViewModel(
                 if (videoLyrics != null && videoLyricsDoc?.lines?.isNotEmpty() == true &&
                     LyricsUtils.hasPlaybackTiming(videoLyricsDoc.lines) &&
                     (
-                        videoLyrics.isUserSelected || isLocalLyricsProvider(videoLyrics.provider) ||
+                        currentSong.isVideoSong || videoLyrics.isUserSelected || isLocalLyricsProvider(videoLyrics.provider) ||
                             prefersLyrics(videoLyrics, LyricsWithProvider(rawLyrics, _uiState.value.rawLyricsProvider.orEmpty())) ||
                             positionMap?.coversLyrics(lyricsDoc.lines) != true
                     )
