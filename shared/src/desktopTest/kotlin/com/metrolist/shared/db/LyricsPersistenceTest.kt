@@ -77,7 +77,11 @@ class LyricsPersistenceTest {
                                 val expected = LyricsWithProvider(lyrics, provider, isUserSelected = selected)
                                 assertEquals(expected, repository.getCachedLyrics("song", providers))
                                 assertEquals(expected, repository.getLyrics("song", "Song", "Artist", null, preferredProviders = providers))
-                                assertEquals(expected, repository.getVideoSpecificLyrics("song", "Song", "Artist", null))
+                                // A retained studio cache is not proof of video timing; explicit choices remain respected.
+                                assertEquals(
+                                    if (selected) expected else null,
+                                    repository.getVideoSpecificLyrics("song", "Song", "Artist", null),
+                                )
                                 val displayed = LyricsUtils.parseLyrics(lyrics).single()
                                 assertEquals("Saved lyrics", displayed.text)
                                 assertEquals(1_000L, displayed.time)

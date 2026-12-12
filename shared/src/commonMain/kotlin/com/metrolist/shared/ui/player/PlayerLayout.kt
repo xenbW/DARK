@@ -108,6 +108,7 @@ import com.metrolist.shared.generated.resources.album_art
 import com.metrolist.shared.generated.resources.cast
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.collapse
+import com.metrolist.shared.generated.resources.dark_lyrics_video_unsynced
 import com.metrolist.shared.generated.resources.expand
 import com.metrolist.shared.generated.resources.local
 import com.metrolist.shared.generated.resources.lyrics
@@ -172,6 +173,7 @@ import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.viewmodels.PlayerViewModel
+import com.metrolist.shared.viewmodels.withoutPlaybackTiming
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
 
@@ -1854,7 +1856,10 @@ internal fun LyricsViewWithPosition(
         autoScrollText = stringResource(Res.string.lyrics_auto_scroll_btn),
         onShareSelection = shareLyrics,
         lyricsProvidedBy = { providerName -> providedByText?.takeIf { providerName == displayedProvider } ?: providerName },
-        lyrics = lyrics,
+        lyrics =
+            remember(lyrics, uiState.isLyricsTimingUnavailable) {
+                if (uiState.isLyricsTimingUnavailable) lyrics.withoutPlaybackTiming() else lyrics
+            },
         songwriters = songwriters,
         agents = agents,
         provider = displayedProvider,
@@ -1866,6 +1871,7 @@ internal fun LyricsViewWithPosition(
         playbackSpeed = viewModel.playbackSpeed.collectAsState().value,
         timingOffsetMs = timingOffsetMs,
         lyricsRetimed = uiState.mvLyricsRetimed,
+        syncUnavailableText = if (uiState.isLyricsTimingUnavailable) stringResource(Res.string.dark_lyrics_video_unsynced) else null,
         isPlaying = uiState.isPlaying,
         isVisible = LocalPlayerPositionActive.current,
         onSeek = onSeek,
@@ -1892,7 +1898,8 @@ internal fun ActiveLyricsLine(
     hasBackground: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    if (!showLyrics || !LyricsUtils.hasPlaybackTiming(lyrics)) return
+    val state by viewModel.uiState.collectWhilePlayerActive(LocalPlayerPositionActive.current)
+    if (!showLyrics || state.isLyricsTimingUnavailable || !LyricsUtils.hasPlaybackTiming(lyrics)) return
     val lyricsPositionState =
         rememberCaptionLyricsPositionState(
             lyrics = lyrics,

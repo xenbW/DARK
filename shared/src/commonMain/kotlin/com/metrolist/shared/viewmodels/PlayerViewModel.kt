@@ -57,6 +57,7 @@ import com.metrolist.shared.repository.LyricsProviderSearch
 import com.metrolist.shared.repository.LyricsRepository
 import com.metrolist.shared.repository.USER_LYRICS_PROVIDER
 import com.metrolist.shared.repository.isLocalLyricsProvider
+import com.metrolist.shared.repository.isVideoLyricsProvider
 import com.metrolist.shared.repository.prefersLyrics
 import com.metrolist.shared.settings.AnimatedCoverResolution
 import com.metrolist.shared.settings.BlockedContent
@@ -210,6 +211,7 @@ class PlayerViewModel(
     private var counterpartFetchJob: Job? = null
     private var albumFetchJob: Job? = null
     private var retimeLyricsJob: Job? = null
+    private var lyricsRetimeGeneration = 0L
     private var lyricsOffsetSaveJob: Job? = null
     private var lyricsRequestId = 0L
     private var lyricsRequestKey: String? = null
@@ -565,6 +567,39 @@ class PlayerViewModel(
                     syncLyricsOffsetForVideoMode(currentSong.id, isActive)
                     retimeLyricsIfVideoModeActive(currentSong.id)
                 }
+            }.launchIn(viewModelScope)
+
+        _uiState
+            .map {
+                listOf(
+                    it.currentSong?.id,
+                    it.isVideoModeActive,
+                    it.mvVideoId,
+                    it.lyricsTimingVideoId,
+                    it.rawLyricsProvider,
+                    it.isLyricsTimingUnavailable,
+                )
+            }.distinctUntilChanged()
+            .onEach {
+                val state = _uiState.value
+                PlaybackEventLog.info(
+                    PlaybackEventKind.SYNC,
+                    "Lyrics playback timeline changed.",
+                    videoId = state.currentSong?.id,
+                    details =
+                        mapOf(
+                            "queuedVideoId" to state.currentSong?.id.orEmpty(),
+                            "counterpartVideoId" to state.mvVideoId.orEmpty(),
+                            "lyricsTimingVideoId" to state.lyricsTimingVideoId.orEmpty(),
+                            "videoMode" to state.isVideoModeActive.toString(),
+                            "nativeVideo" to state.currentSong?.isVideoSong.toString(),
+                            "provider" to state.lyricsProvider.orEmpty(),
+                            "rawProvider" to state.rawLyricsProvider.orEmpty(),
+                            "timingAvailable" to (!state.isLyricsTimingUnavailable).toString(),
+                            "positionMs" to currentPositionMs().toString(),
+                            "durationMs" to state.duration.toString(),
+                        ),
+                )
             }.launchIn(viewModelScope)
 
         playerConnection.isVideoModeResolving
@@ -1448,7 +1483,8 @@ class PlayerViewModel(
                 var loaded = false
                 try {
                     val currentSong = _uiState.value.currentSong
-                    val isVideo = !isCustomQuery && (_uiState.value.isVideoModeActive || currentSong?.isVideoSong == true)
+                    // Raw lyrics belong to the queued recording, not to the current viewer mode.
+                    val isVideo = !isCustomQuery && currentSong?.isVideoSong == true
                     val resolvedDuration =
                         if (isCustomQuery) {
                             null
@@ -1461,7 +1497,7 @@ class PlayerViewModel(
                         }
                     val resolvedAlbum = album.takeUnless { isCustomQuery }
                     val publicationContext = currentCoroutineContext()
-                    val activeOffsetVideoId = resolveActiveLyricsOffsetVideoId(songId, isVideo)
+                    val activeOffsetVideoId = resolveActiveLyricsOffsetVideoId(songId, _uiState.value.isVideoModeActive)
                     val lyricsOffsetMs = lyricsRepository.getLyricsOffset(activeOffsetVideoId)
 
                     var publishedResult: LyricsWithProvider? = null
@@ -1618,6 +1654,8 @@ class PlayerViewModel(
         requestId: Long = lyricsRequestId,
         skipCache: Boolean = false,
     ) {
+        val generation = ++lyricsRetimeGeneration
+        retimeLyricsJob?.cancel()
         if (lyricsRequestCacheOnly || !isCurrentLyricsRequest(songId, requestId)) return
         val currentSong = _uiState.value.currentSong ?: return
         val rawLyrics = _uiState.value.rawLyrics ?: return
@@ -1632,6 +1670,8 @@ class PlayerViewModel(
                 "isVideoModeActive=${_uiState.value.isVideoModeActive}, isVideoSong=${currentSong.isVideoSong}, " +
                 "alreadyRetimed=${_uiState.value.mvLyricsRetimed}",
         )
+
+        fun isCurrentContext() = generation == lyricsRetimeGeneration && isCurrentLyricsRequest(songId, requestId)
 
         if (!isVideoContext) {
             if (_uiState.value.mvLyricsRetimed && !currentSong.isVideoSong) {
@@ -1649,7 +1689,7 @@ class PlayerViewModel(
                         val enrichedLyrics =
                             enrichLyrics(songId, parsedLyrics, requestId, forceAiTranslation)
                         currentCoroutineContext().ensureActive()
-                        if (isCurrentLyricsRequest(songId, requestId)) {
+                        if (isCurrentContext()) {
                             _uiState.value =
                                 _uiState.value.copy(
                                     lyrics = enrichedLyrics,
@@ -1679,9 +1719,11 @@ class PlayerViewModel(
                 var positionMap = _uiState.value.mvPositionMap
                 if (positionMap == null && _uiState.value.mvVideoId == null && !currentSong.isVideoSong) {
                     val resolved = runCatching { musicVideoResolver.resolveMusicVideo(currentSong.toSongItem()) }.getOrNull()
+                    currentCoroutineContext().ensureActive()
+                    if (!isCurrentContext()) return@launch
                     if (resolved is MusicVideoResult.Found) {
                         positionMap = resolved.positionMap
-                        if (isCurrentLyricsRequest(songId, requestId)) {
+                        if (isCurrentContext()) {
                             _uiState.value =
                                 _uiState.value.copy(
                                     mvVideoId = resolved.videoId,
@@ -1698,7 +1740,7 @@ class PlayerViewModel(
                     if (currentSong.isVideoSong) {
                         currentSong.id
                     } else {
-                        _uiState.value.mvVideoId ?: currentSong.id
+                        _uiState.value.mvVideoId ?: return@launch
                     }
                 val videoLyrics =
                     if (isUserSelected) {
@@ -1718,15 +1760,16 @@ class PlayerViewModel(
                         withContext(Dispatchers.Default) { LyricsUtils.parseMlxDocument(result.lyrics) }
                     }
                 if (videoLyrics != null && videoLyricsDoc?.lines?.isNotEmpty() == true &&
+                    LyricsUtils.hasPlaybackTiming(videoLyricsDoc.lines) &&
                     (
-                        videoLyrics.isUserSelected || isLocalLyricsProvider(videoLyrics.provider) ||
-                            (videoLyrics.lyrics == rawLyrics && videoLyrics.provider == _uiState.value.rawLyricsProvider) ||
-                            prefersLyrics(videoLyrics, LyricsWithProvider(rawLyrics, _uiState.value.rawLyricsProvider.orEmpty()))
+                        currentSong.isVideoSong || videoLyrics.isUserSelected || isLocalLyricsProvider(videoLyrics.provider) ||
+                            prefersLyrics(videoLyrics, LyricsWithProvider(rawLyrics, _uiState.value.rawLyricsProvider.orEmpty())) ||
+                            positionMap?.coversLyrics(lyricsDoc.lines) != true
                     )
                 ) {
                     val enrichedVideoLyrics = enrichLyrics(songId, videoLyricsDoc.lines, requestId, forceAiTranslation)
                     currentCoroutineContext().ensureActive()
-                    if (isCurrentLyricsRequest(songId, requestId)) {
+                    if (isCurrentContext()) {
                         _uiState.value =
                             _uiState.value.copy(
                                 lyrics = enrichedVideoLyrics,
@@ -1736,6 +1779,7 @@ class PlayerViewModel(
                                 lyricsProvider = lyricsProviderLabel(videoLyrics.provider, videoLyricsDoc),
                                 lyricsMeta = videoLyricsDoc.meta,
                                 mvLyricsRetimed = true,
+                                lyricsTimingVideoId = videoId,
                             )
                     }
                     Logger.d(TAG, "[LyricsRetimer] using video-specific lyrics from ${videoLyrics.provider} for $videoId")
@@ -1745,7 +1789,7 @@ class PlayerViewModel(
                 if (lyricsTimingKind(lyricsDoc.lines) == LyricsTimingKind.UNSYNCED) return@launch
 
                 val mapRetimedDoc =
-                    positionMap?.let {
+                    positionMap?.takeIf { it.coversLyrics(lyricsDoc.lines) }?.let {
                         Logger.d(
                             TAG,
                             "[LyricsRetimer] applying CounterpartPositionMap",
@@ -1756,7 +1800,7 @@ class PlayerViewModel(
                     }
 
                 if (mapRetimedDoc != null) {
-                    applyRetimedLyrics(songId, requestId, forceAiTranslation, mapRetimedDoc)
+                    applyRetimedLyrics(songId, requestId, generation, videoId, forceAiTranslation, mapRetimedDoc)
                 }
 
                 val subtitleRetimedDoc =
@@ -1776,7 +1820,7 @@ class PlayerViewModel(
                     )
 
                 if (subtitleRetimedDoc != null) {
-                    applyRetimedLyrics(songId, requestId, forceAiTranslation, subtitleRetimedDoc)
+                    applyRetimedLyrics(songId, requestId, generation, videoId, forceAiTranslation, subtitleRetimedDoc)
                 } else if (mapRetimedDoc == null) {
                     Logger.d(
                         TAG,
@@ -1789,17 +1833,19 @@ class PlayerViewModel(
     private suspend fun applyRetimedLyrics(
         songId: String,
         requestId: Long,
+        generation: Long,
+        videoId: String,
         forceAiTranslation: Boolean,
         retimedDoc: MlxDocument,
     ) {
-        if (!isCurrentLyricsRequest(songId, requestId)) return
+        if (generation != lyricsRetimeGeneration || !isCurrentLyricsRequest(songId, requestId)) return
         Logger.d(
             TAG,
             "[LyricsRetimer] successfully retimed ${retimedDoc.lines.size} lines for $songId",
         )
         val enrichedRetimed = enrichLyrics(songId, retimedDoc.lines, requestId, forceAiTranslation)
         currentCoroutineContext().ensureActive()
-        if (isCurrentLyricsRequest(songId, requestId)) {
+        if (generation == lyricsRetimeGeneration && isCurrentLyricsRequest(songId, requestId)) {
             _uiState.value =
                 _uiState.value.copy(
                     lyrics = enrichedRetimed,
@@ -1808,6 +1854,7 @@ class PlayerViewModel(
                     lyricsSongwriters =
                         retimedDoc.song.songwriters.takeIf { it.isNotEmpty() } ?: _uiState.value.lyricsSongwriters,
                     mvLyricsRetimed = true,
+                    lyricsTimingVideoId = videoId,
                 )
         }
     }
@@ -1972,7 +2019,9 @@ class PlayerViewModel(
         viewModelScope.launch {
             val targetId = resolveActiveLyricsOffsetVideoId(songId, isVideoActive)
             val offset = lyricsRepository.getLyricsOffset(targetId)
-            if (_uiState.value.currentSong?.id == songId && _uiState.value.isVideoModeActive == isVideoActive) {
+            if (_uiState.value.currentSong?.id == songId && _uiState.value.isVideoModeActive == isVideoActive &&
+                resolveActiveLyricsOffsetVideoId(songId, isVideoActive) == targetId
+            ) {
                 _uiState.value = _uiState.value.copy(lyricsOffsetMs = offset)
             }
         }
@@ -2123,7 +2172,21 @@ class PlayerViewModel(
         val mvPositionMap: CounterpartPositionMap? = null,
         val counterpartTrackId: String? = null,
         val mvLyricsRetimed: Boolean = false,
+        val lyricsTimingVideoId: String? = null,
     ) {
+        val isLyricsTimingUnavailable: Boolean
+            get() =
+                !canSynchronizeLyrics(
+                    isVideoContext = isVideoModeActive || currentSong?.isVideoSong == true,
+                    sourceVideoId = currentSong?.id,
+                    activeVideoId = if (currentSong?.isVideoSong == true) currentSong.id else mvVideoId,
+                    adaptedVideoId = lyricsTimingVideoId,
+                    usesAdaptedTimeline = mvLyricsRetimed,
+                    sourceIsNativeVideo = currentSong?.isVideoSong == true,
+                    isExplicitSource =
+                        isLocalLyricsProvider(rawLyricsProvider) || (lyricsUserSelected && isVideoLyricsProvider(rawLyricsProvider)),
+                )
+        val playbackLyrics: List<LyricsEntry> get() = if (isLyricsTimingUnavailable) lyrics.withoutPlaybackTiming() else lyrics
         val isLive: Boolean get() = isResourceLive || currentSong?.isLive == true
     }
 

@@ -1435,11 +1435,247 @@ class PlayerLyricsRetryTest {
             assertEquals(listOf(90_000L, 45_000L), controller.seekPositions)
         }
 
+    @Test
+    fun protectedNativeVideoCacheDoesNotInheritVerificationFromTheUserSelectedFlag() =
+        withLyricsPlayer { vm, controller, database, _ ->
+            val music = requireNotNull(controller.state.value.currentSong)
+            val legacy = LyricsEntity("video", "[00:12.00]Cached studio line", "LyricsPlus", offsetMs = 250, isLegacyProtected = true)
+            database.dao().saveLyrics(legacy)
+            val video = music.copy(id = "video", musicVideoType = "MUSIC_VIDEO_TYPE_OMV")
+            controller.state.value = controller.state.value.copy(currentSong = video, isVideoModeActive = true)
+            vm.uiState.first { it.currentSong?.id == video.id }
+            vm.loadLyrics(video.id, video.title)
+            vm.uiState.first { it.rawLyrics == legacy.lyrics && !it.isLyricsLoading }
+            assertTrue(vm.uiState.value.lyricsUserSelected)
+            assertTrue(vm.uiState.value.isLyricsTimingUnavailable)
+            assertEquals(
+                0L,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .time,
+            )
+            assertEquals(
+                12_000L,
+                vm.uiState.value.lyrics
+                    .single()
+                    .time,
+            )
+            assertEquals(legacy, database.dao().cachedLyrics(video.id))
+        }
+
+    @Test
+    fun actualRecordingIdSwitchKeepsMusicCorrectionsAndDoesNotRetimeNativeVideoWordsTwice() {
+        var videoFetches = 0
+        withLyricsPlayer(videoResponse = {
+            val raw =
+                MlxBuilder()
+                    .meta("SimpMusic", lastFetched = "revision-${++videoFetches}")
+                    .line(20_000, 21_000, words = listOf(MlxWord("Video words", 20_000, 21_000)))
+                    .build()
+            LyricsWithProvider(raw, "SimpMusic")
+        }) { vm, controller, database, _ ->
+            val music = requireNotNull(controller.state.value.currentSong)
+            val edited = "[00:21.00]<00:21.00>Saved <00:22.00>music<00:23.00>"
+            database.dao().setLyricsOffset(music.id, 500)
+            database.dao().setLyricsOffset("video", -250)
+            vm.saveCustomLyrics(music.id, edited)
+            vm.uiState.first { it.rawLyrics == edited }
+            val saved = database.dao().cachedLyrics(music.id)
+            val video = music.copy(id = "video", musicVideoType = "MUSIC_VIDEO_TYPE_OMV")
+            controller.state.value = controller.state.value.copy(currentSong = video, isVideoModeActive = true)
+            vm.uiState.first { it.currentSong?.id == video.id && it.counterpartTrackId == music.id && it.mvPositionMap != null }
+            vm.loadLyrics(video.id, video.title)
+            vm.uiState.first { it.mvLyricsRetimed && !it.isLyricsLoading }
+            assertFalse(vm.uiState.value.isLyricsTimingUnavailable)
+            assertEquals(
+                20_000L,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .time,
+            )
+            assertEquals(
+                20.0,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .words!!
+                    .first()
+                    .startTime,
+            )
+            assertTrue(videoFetches >= 2)
+            assertEquals(-250, vm.uiState.value.lyricsOffsetMs)
+            controller.state.value = controller.state.value.copy(currentSong = music, isVideoModeActive = false)
+            vm.uiState.first { it.currentSong?.id == music.id }
+            vm.loadLyrics(music.id, music.title)
+            vm.uiState.first { it.rawLyrics == edited && !it.isLyricsLoading }
+            assertFalse(vm.uiState.value.isLyricsTimingUnavailable)
+            assertEquals(
+                21_000L,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .time,
+            )
+            assertEquals(
+                21.0,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .words!!
+                    .first()
+                    .startTime,
+            )
+            assertEquals(500, vm.uiState.value.lyricsOffsetMs)
+            assertEquals(saved, database.dao().cachedLyrics(music.id))
+        }
+    }
+
+    @Test
+    fun loadingWhileVideoIsOpenKeepsRawMusicAndVideoRequestsInTheirOwnContexts() {
+        val contexts = mutableListOf<Pair<String?, Boolean>>()
+        withLyricsPlayer(
+            onFetchContext = { id, video -> contexts += id to video },
+            audioResponse = { LyricsWithProvider("[00:01.00]Studio line", "LRCLIB") },
+        ) { vm, controller, database, _ ->
+            controller.state.value = controller.state.value.copy(isVideoModeActive = true)
+            vm.uiState.first { it.isVideoModeActive }
+            vm.loadLyrics("song", "Song", skipCache = true)
+            vm.uiState.first { it.mvLyricsRetimed && !it.isLyricsLoading }
+            assertTrue(contexts.any { it.first == "song" })
+            assertTrue(contexts.filter { it.first == "song" }.none { it.second })
+            assertTrue(contexts.any { it.first == "video" && it.second })
+            assertEquals("[00:01.00]Studio line", database.dao().cachedLyrics("song")?.lyrics)
+            assertEquals("[00:01.00]Studio line", vm.uiState.value.rawLyrics)
+            assertEquals("video", vm.uiState.value.lyricsTimingVideoId)
+        }
+    }
+
+    @Test
+    fun musicVideoMusicWithoutValidatedVideoTimingKeepsBothOffsetsAndSavedLyrics() =
+        withLyricsPlayer(
+            positionMapAvailable = false,
+            videoResponse = { LyricsWithProvider("", "SimpMusic") },
+        ) { vm, controller, database, _ ->
+            database.dao().setLyricsOffset("song", 500)
+            database.dao().setLyricsOffset("video", -250)
+            vm.loadLyrics("song", "Song")
+            vm.uiState.first { !it.isLyricsLoading && it.rawLyrics != null }
+            val original = database.dao().cachedLyrics("song")
+            val raw = vm.uiState.value.rawLyrics
+            assertFalse(vm.uiState.value.isLyricsTimingUnavailable)
+            controller.state.value = controller.state.value.copy(isVideoModeActive = true)
+            vm.uiState.first { it.mvVideoId == "video" && it.lyricsOffsetMs == -250 }
+            delay(250)
+            val video = vm.uiState.value
+            assertTrue(video.isLyricsTimingUnavailable)
+            assertFalse(video.mvLyricsRetimed)
+            assertEquals(1_000L, video.lyrics.single().time)
+            assertEquals(0L, video.playbackLyrics.single().time)
+            assertEquals(raw, video.rawLyrics)
+            controller.state.value = controller.state.value.copy(isVideoModeActive = false)
+            vm.uiState.first { !it.isVideoModeActive && it.lyricsOffsetMs == 500 }
+            assertFalse(vm.uiState.value.isLyricsTimingUnavailable)
+            assertEquals(
+                1_000L,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .time,
+            )
+            assertEquals(original, database.dao().cachedLyrics("song"))
+            assertEquals(-250, database.dao().lyricsOffset("video"))
+        }
+
+    @Test
+    fun emptyAndPartialCounterpartMapsDoNotCertifyStudioTimestampsForVideo() {
+        for (segments in listOf(emptyList(), listOf(CounterpartSegment(0, 5_000, 500)))) {
+            withLyricsPlayer(
+                counterpartSegments = segments,
+                videoResponse = { LyricsWithProvider("", "SimpMusic") },
+            ) { vm, controller, _, _ ->
+                vm.loadLyrics("song", "Song")
+                vm.uiState.first { !it.isLyricsLoading && it.rawLyrics != null }
+                controller.state.value = controller.state.value.copy(isVideoModeActive = true)
+                vm.uiState.first { it.mvVideoId == "video" }
+                delay(250)
+                assertFalse(vm.uiState.value.mvLyricsRetimed)
+                assertTrue(vm.uiState.value.isLyricsTimingUnavailable)
+                assertEquals(
+                    0L,
+                    vm.uiState.value.playbackLyrics
+                        .single()
+                        .time,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun videoIdLyricsBeatRicherStudioWordsWhenThereIsNoPositionMap() =
+        withLyricsPlayer(
+            positionMapAvailable = false,
+            audioResponse = { LyricsWithProvider("[00:01.00]<00:01.00>Studio <00:02.00>words<00:03.00>", "LRCLIB") },
+            videoResponse = { LyricsWithProvider("[00:20.00]Video line", "SimpMusic") },
+        ) { vm, controller, database, _ ->
+            vm.loadLyrics("song", "Song")
+            vm.uiState.first { !it.isLyricsLoading && it.rawLyrics != null }
+            val music = vm.uiState.value.rawLyrics
+            controller.state.value = controller.state.value.copy(isVideoModeActive = true)
+            vm.uiState.first { it.mvLyricsRetimed }
+            assertFalse(vm.uiState.value.isLyricsTimingUnavailable)
+            assertEquals("video", vm.uiState.value.lyricsTimingVideoId)
+            assertEquals(
+                20_000L,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .time,
+            )
+            assertEquals(music, vm.uiState.value.rawLyrics)
+            controller.state.value = controller.state.value.copy(isVideoModeActive = false)
+            vm.uiState.first { !it.mvLyricsRetimed }
+            assertEquals(
+                1_000L,
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .time,
+            )
+            assertTrue(
+                vm.uiState.value.playbackLyrics
+                    .single()
+                    .words!!
+                    .isNotEmpty(),
+            )
+            assertEquals(music, database.dao().cachedLyrics("song")?.lyrics)
+        }
+
+    @Test
+    fun savedMusicCorrectionsRemainIntactAndDoNotHighlightAgainstTheVideoClock() =
+        withLyricsPlayer { vm, controller, database, _ ->
+            val edited = "[00:21.00]<00:21.00>First <00:22.00>line<00:23.00>\n[00:30.00]Repeated"
+            vm.saveCustomLyrics("song", edited)
+            vm.uiState.first { it.rawLyrics == edited }
+            val saved = database.dao().cachedLyrics("song")
+            val timings = vm.uiState.value.playbackLyrics
+            repeat(3) {
+                controller.state.value = controller.state.value.copy(isVideoModeActive = true)
+                vm.uiState.first { it.isVideoModeActive }
+                assertTrue(vm.uiState.value.isLyricsTimingUnavailable)
+                assertTrue(
+                    vm.uiState.value.playbackLyrics
+                        .all { it.time == 0L && it.words == null },
+                )
+                controller.state.value = controller.state.value.copy(isVideoModeActive = false)
+                vm.uiState.first { !it.isVideoModeActive }
+                assertEquals(timings, vm.uiState.value.playbackLyrics)
+            }
+            assertEquals(saved, database.dao().cachedLyrics("song"))
+            assertEquals(edited, vm.uiState.value.rawLyrics)
+        }
+
     private fun withLyricsPlayer(
         onRepository: (LyricsRepository) -> Unit = {},
         translationClient: LyricsTranslationClient? = null,
         audioResponse: (suspend (LyricsProvider) -> LyricsWithProvider?)? = null,
         prepareJapaneseDictionary: suspend () -> Boolean = { error("Unexpected dictionary preparation") },
+        onFetchContext: (String?, Boolean) -> Unit = { _, _ -> },
+        positionMapAvailable: Boolean = true,
+        counterpartSegments: List<CounterpartSegment>? = null,
         videoResponse: suspend () -> LyricsWithProvider = {
             val lyrics =
                 MlxBuilder()
@@ -1478,6 +1714,7 @@ class PlayerLyricsRetryTest {
                     isVideoContext: Boolean,
                 ): LyricsWithProvider? {
                     requests.add("$videoId:$provider")
+                    onFetchContext(videoId, isVideoContext)
                     if (videoId == "song" && audioResponse != null) return audioResponse(provider)
                     return if (videoId == "video" && provider == LyricsProvider.SIMPMUSIC) videoResponse() else null
                 }
@@ -1506,19 +1743,23 @@ class PlayerLyricsRetryTest {
                                     it.id,
                                     if (it.isVideoSong) song.id else "video",
                                     if (it.isVideoSong) "MUSIC_VIDEO_TYPE_ATV" else "MUSIC_VIDEO_TYPE_OMV",
-                                    CounterpartPositionMap(
-                                        listOf(
-                                            if (it.isVideoSong) {
-                                                CounterpartSegment(
-                                                    5_000,
-                                                    0,
-                                                    120_000,
-                                                )
-                                            } else {
-                                                CounterpartSegment(0, 5_000, 120_000)
-                                            },
-                                        ),
-                                    ),
+                                    if (positionMapAvailable) {
+                                        CounterpartPositionMap(
+                                            counterpartSegments ?: listOf(
+                                                if (it.isVideoSong) {
+                                                    CounterpartSegment(
+                                                        5_000,
+                                                        0,
+                                                        120_000,
+                                                    )
+                                                } else {
+                                                    CounterpartSegment(0, 5_000, 120_000)
+                                                },
+                                            ),
+                                        )
+                                    } else {
+                                        null
+                                    },
                                 )
                             },
                             songLookup = { song },

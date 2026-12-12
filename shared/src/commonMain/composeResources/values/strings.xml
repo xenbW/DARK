@@ -5526,4 +5526,5 @@
     <string name="dark_home_discovery">Discovery</string>
     <string name="dark_home_start">Your listening activity will appear here as you play music. Explore your library or discover something new below.</string>
     <string name="dark_home_library">Open my library</string>
+    <string name="dark_lyrics_video_unsynced">Synchronized lyrics are not verified for this video. Showing text only; saved music timings are unchanged.</string>
 </resources>

@@ -89,7 +89,7 @@ fun PlayerLyricsSettingsPreview(
     LyricsSettingsPreview(
         modifier = modifier,
         songId = state.currentSong?.id,
-        currentLyrics = state.lyrics,
+        currentLyrics = state.playbackLyrics,
         currentAgents = state.lyricsAgents,
         currentSongwriters = state.lyricsSongwriters,
         currentProvider = state.lyricsProvider,
