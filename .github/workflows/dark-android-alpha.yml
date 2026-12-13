@@ -96,7 +96,7 @@ jobs:
       - name: Run shared lyrics, editor and home regression tests
         run: |
           ./gradlew :shared:desktopTest \
-            --tests '*Lyrics*' --tests '*LegacyLyricsTest' --tests '*Mlx*' --tests '*PersonalHomeTest' --tests '*Replay*' --tests '*DatabaseMigrationTest' \
+            --tests '*Lyrics*' --tests '*LegacyLyricsTest' --tests '*Mlx*' --tests '*PersonalHomeTest' --tests '*Replay*' --tests '*DatabaseMigrationTest' --tests '*Backup*' \
             --init-script .github/gradle/dark-tests.init.gradle \
             --no-daemon --no-scan --no-configuration-cache --max-workers=2
 
