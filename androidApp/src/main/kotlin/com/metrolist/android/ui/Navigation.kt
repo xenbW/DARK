@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.dark_replay_title
 import com.metrolist.shared.generated.resources.filter_library
 import com.metrolist.shared.generated.resources.home
 import com.metrolist.shared.generated.resources.listen_together
@@ -43,7 +44,6 @@ import com.metrolist.shared.generated.resources.mysterious_fourth_tab
 import com.metrolist.shared.generated.resources.recognize_nearby_music
 import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.settings
-import com.metrolist.shared.generated.resources.statistics
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.haptics.HapticEvent
@@ -74,7 +74,7 @@ val Screen.labelRes: StringResource?
             Screen.EasterEgg -> Res.string.mysterious_fourth_tab
             Screen.Settings -> Res.string.settings
             Screen.History -> Res.string.menu_history
-            Screen.Statistics -> Res.string.statistics
+            Screen.Statistics -> Res.string.dark_replay_title
             Screen.ListenTogether -> Res.string.listen_together
             else -> null
         }

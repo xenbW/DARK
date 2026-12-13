@@ -41,9 +41,21 @@ import com.metrolist.shared.db.entities.SongEntity
 import com.metrolist.shared.db.entities.SortedSongAlbumMap
 import com.metrolist.shared.db.entities.SortedSongArtistMap
 import com.metrolist.shared.db.entities.SpeedDialItem
+import com.metrolist.shared.replay.ReplayDao
+import com.metrolist.shared.replay.ReplayMetadata
+import com.metrolist.shared.replay.ReplayMinute
+import com.metrolist.shared.replay.ReplaySession
 import com.metrolist.shared.scrobble.PendingScrobble
 
-const val DATABASE_VERSION = 67
+const val DATABASE_VERSION = 68
+
+internal val MIGRATION_67_68_SQL =
+    listOf(
+        "CREATE TABLE IF NOT EXISTS dark_replay_session (id TEXT NOT NULL, mediaJson TEXT NOT NULL, startedAtMs INTEGER NOT NULL, listenedMs INTEGER NOT NULL, qualifiedAtMs INTEGER, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(id))",
+        "CREATE TABLE IF NOT EXISTS dark_replay_minute (sessionId TEXT NOT NULL, minuteStartMs INTEGER NOT NULL, listenedMs INTEGER NOT NULL, PRIMARY KEY(sessionId, minuteStartMs), FOREIGN KEY(sessionId) REFERENCES dark_replay_session(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE INDEX IF NOT EXISTS index_dark_replay_minute_minuteStartMs ON dark_replay_minute(minuteStartMs)",
+        "CREATE TABLE IF NOT EXISTS dark_replay_metadata (id INTEGER NOT NULL, sinceMs INTEGER NOT NULL, PRIMARY KEY(id))",
+    )
 
 internal val MIGRATION_66_67_SQL =
     listOf("ALTER TABLE playlist ADD COLUMN remoteHeader TEXT")
@@ -251,6 +263,9 @@ internal val MIGRATION_53_54_SQL =
         LyricsEntity::class,
         Event::class,
         HistorySnapshot::class,
+        ReplaySession::class,
+        ReplayMinute::class,
+        ReplayMetadata::class,
         HistoryStatExclusion::class,
         HistoryProvenance::class,
         HistoryImportPolicy::class,
@@ -274,6 +289,8 @@ internal val MIGRATION_53_54_SQL =
 @ColumnTypeConverters(Converters::class)
 @ConstructedBy(MusicDatabaseConstructor::class)
 abstract class MusicDatabase : RoomDatabase() {
+    abstract fun replayDao(): ReplayDao
+
     abstract fun pendingScrobbleDao(): PendingScrobbleDao
 
     abstract fun dao(): DatabaseDao

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.metrolist.android.LocalMiniPlayerBottomInset
@@ -35,6 +36,7 @@ import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.menu.MediaMenuPlaybackActions
 import com.metrolist.shared.ui.menu.loadMediaItemSongs
+import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.playback.LocalPlaybackController
 import com.metrolist.shared.ui.screens.StatisticsDetail
 import com.metrolist.shared.ui.screens.StatisticsDetailScreen
@@ -53,6 +55,20 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun StatsScreen(
+    onNavigateBack: () -> Unit,
+    onOpenDetail: (detail: String, period: String, dateRange: StatisticsDateRange?, mode: StatisticsPeriodMode) -> Unit,
+) {
+    var legacy by rememberSaveable { mutableStateOf(false) }
+    NavigationBackHandler(enabled = legacy, onBack = { legacy = false })
+    if (legacy) {
+        LegacyStatsScreen(onNavigateBack = { legacy = false }, onOpenDetail = onOpenDetail)
+    } else {
+        DarkReplayScreen(onNavigateBack = onNavigateBack, onLegacy = { legacy = true })
+    }
+}
+
+@Composable
+private fun LegacyStatsScreen(
     onNavigateBack: () -> Unit,
     onOpenDetail: (detail: String, period: String, dateRange: StatisticsDateRange?, mode: StatisticsPeriodMode) -> Unit,
     viewModel: StatsViewModel = koinViewModel(),

@@ -2,7 +2,7 @@ name: DARK Android alpha
 
 on:
   push:
-    branches: [fix/dark-lyrics-timing, feat/dark-personal-home, fix/dark-video-lyrics]
+    branches: [fix/dark-lyrics-timing, feat/dark-personal-home, fix/dark-video-lyrics, feat/dark-replay]
     tags: ['dark-release-v*']
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'xenbW/DARK' && (github.ref == 'refs/heads/fix/dark-lyrics-timing' || github.ref == 'refs/heads/feat/dark-personal-home' || github.ref == 'refs/heads/fix/dark-video-lyrics')
+    if: github.repository == 'xenbW/DARK' && (github.ref == 'refs/heads/fix/dark-lyrics-timing' || github.ref == 'refs/heads/feat/dark-personal-home' || github.ref == 'refs/heads/fix/dark-video-lyrics' || github.ref == 'refs/heads/feat/dark-replay')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -78,7 +78,7 @@ jobs:
           DARK_VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
         run: |
           ./gradlew :androidApp:assembleDebug :androidApp:lintDebug :androidApp:ktlintCheck :shared:ktlintCommonMainSourceSetCheck \
-            --no-daemon --no-scan --no-configuration-cache --max-workers=2 \
+            --no-daemon --no-scan --no-configuration-cache --max-workers=2 --stacktrace --info \
             "-PappVersion=$DARK_VERSION" "-PdarkVersionCode=$DARK_VERSION_CODE" \
             "-PdarkDebugKeystore=$DARK_DEBUG_KEYSTORE_PATH"
 
@@ -96,7 +96,7 @@ jobs:
       - name: Run shared lyrics, editor and home regression tests
         run: |
           ./gradlew :shared:desktopTest \
-            --tests '*Lyrics*' --tests '*LegacyLyricsTest' --tests '*Mlx*' --tests '*PersonalHomeTest' \
+            --tests '*Lyrics*' --tests '*LegacyLyricsTest' --tests '*Mlx*' --tests '*PersonalHomeTest' --tests '*Replay*' --tests '*DatabaseMigrationTest' --tests '*Backup*' \
             --init-script .github/gradle/dark-tests.init.gradle \
             --no-daemon --no-scan --no-configuration-cache --max-workers=2
 
@@ -149,12 +149,12 @@ jobs:
         with:
           name: dark-android
           path: previous-review
-          run-id: 47440571081
+          run-id: 48994694728
           github-token: ${{ github.token }}
       - name: Verify the installed review APK
         run: |
           cp previous-review/DARK-v0.2.1-alpha.apk previous.apk
-          echo 'eb771f7e6284f6ad760ef67fd9c849af1bfe58b6412b5d58a1553962b46130cb  previous.apk' | sha256sum -c -
+          echo '9bf312f1b37e277fde222efd1ef3155db402e6d391a302a61b04b6a664aecaa3  previous.apk' | sha256sum -c -
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
@@ -191,7 +191,7 @@ jobs:
           set -euo pipefail
           run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/dark-android-alpha.yml/runs" \
             --method GET -f head_sha="$GITHUB_SHA" -f status=success -f per_page=100 \
-            --jq '[.workflow_runs[] | select(.head_branch == "fix/dark-lyrics-timing" or .head_branch == "feat/dark-personal-home" or .head_branch == "fix/dark-video-lyrics")][0].id // empty')
+            --jq '[.workflow_runs[] | select(.head_branch == "fix/dark-lyrics-timing" or .head_branch == "feat/dark-personal-home" or .head_branch == "fix/dark-video-lyrics" or .head_branch == "feat/dark-replay")][0].id // empty')
           test -n "$run_id" || { echo "No successful DARK verification run for this commit" >&2; exit 1; }
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" \
             --jq '[.jobs[] | select(.name == "upgrade-compatibility" and .conclusion == "success")] | length')" = 1
@@ -241,7 +241,7 @@ jobs:
           cat > ../release-notes.md <<EOF
           DARK $DARK_TAG para Android 7.0 o posterior. APK de pruebas con paquete io.github.xenbw.dark.debug y versionCode $DARK_VERSION_CODE.
 
-          Compilado y firmado por GitHub Actions con el certificado del APK original de DARK. Conserva la licencia GPLv3 y los créditos de Metrolist. La validación incluye compilación, firma, identidad del APK, lint, ktlint, pruebas Android y compartidas, e instalación sobre la revisión 172 en un emulador. No sustituye pruebas visuales en dispositivos Samsung.
+          Compilado y firmado por GitHub Actions con el certificado del APK original de DARK. Conserva la licencia GPLv3 y los créditos de Metrolist. La validación incluye compilación, firma, identidad del APK, lint, ktlint, pruebas Android y compartidas, e instalación sobre la revisión 175 en un emulador. No sustituye pruebas visuales en dispositivos Samsung.
 
           Código de esta compilación: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA
           Archivo de fuentes de esta revisión: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.zip
