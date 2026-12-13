@@ -5527,4 +5527,19 @@
     <string name="dark_home_start">Your listening activity will appear here as you play music. Explore your library or discover something new below.</string>
     <string name="dark_home_library">Open my library</string>
     <string name="dark_lyrics_video_unsynced">Synchronized lyrics are not verified for this video. Showing text only; saved music timings are unchanged.</string>
+    <string name="dark_replay_title" translatable="false">DARK Replay</string>
+    <string name="dark_replay_tagline">Your music. Your time.</string>
+    <string name="dark_replay_week">This week</string>
+    <string name="dark_replay_month">This month</string>
+    <string name="dark_replay_year">This year</string>
+    <string name="dark_replay_minutes">Minutes listened</string>
+    <string name="dark_replay_sessions">Valid listening sessions</string>
+    <string name="dark_replay_policy">Minutes include actual partial listening. A session qualifies after 30 seconds, not when you open or finish a song. Collaborations credit each artist; artist totals can overlap.</string>
+    <string name="dark_replay_since">Recorded since %1$s. Earlier history is kept separately.</string>
+    <string name="dark_replay_empty">Your Replay starts here. Play music to build your personal listening summary. Older plays are not reconstructed.</string>
+    <string name="dark_replay_legacy">Earlier history statistics</string>
+    <string name="dark_replay_paused">Listening history is paused. New activity is not recorded.</string>
+    <string name="dark_replay_share">DARK Replay · %1$s
+%2$s minutes · %3$d valid listening sessions
+%4$s</string>
 </resources>

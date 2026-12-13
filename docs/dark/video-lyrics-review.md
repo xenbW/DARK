@@ -29,3 +29,7 @@ The signed review must include the personalized Home from draft PR #2 and the pe
 ## Device follow-up
 
 Compare the same passage in Music, Video and Music again, including a seek and pause/resume. In Video, either timing is verified for that recording or the text-only explanation appears. Reopen the song and DARK to check the saved musical correction and both offsets. Export the event log after a mismatch; a valid source identity does not guarantee that a remote provider's actual lyric file is accurate. Physical Samsung confirmation remains required.
+
+## Samsung follow-up
+
+The user confirmed in PR #1 comment 7662423593 that positions by Ariana Grande now stays synchronized, including word karaoke, after Music/Video switches in the review build. This confirms that device case only; it does not establish that every recording or saved correction is verified. Replay branches from that reviewed fix and does not change the lyrics engine.

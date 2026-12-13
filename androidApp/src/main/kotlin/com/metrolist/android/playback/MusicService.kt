@@ -332,6 +332,7 @@ class MusicService :
         )
     }
     private lateinit var listeningHistory: AndroidListeningHistory
+    private lateinit var replayHistory: AndroidReplayHistory
     private val externalReportingEnabled: Boolean get() = listeningHistory.enabled
     lateinit var sleepTimerController: SleepTimerController
         private set
@@ -551,6 +552,9 @@ class MusicService :
         observePlaybackEvents()
         observeCastState()
         listeningHistory.start()
+        replayHistory =
+            AndroidReplayHistory(player, serviceScope, getKoin().get<MusicDatabase>().replayDao(), listeningHistory.reportingEnabled)
+        replayHistory.start()
 
         playbackRestoreJob =
             serviceScope.launch {
@@ -2906,10 +2910,12 @@ class MusicService :
         updatePodcastProgress()
         val podcastWrite = podcastProgress.flush()
         if (podcastWrite == null) podcastWriterScope.cancel() else podcastWrite.invokeOnCompletion { podcastWriterScope.cancel() }
+        val replayWrite = if (::replayHistory.isInitialized) replayHistory.close() else null
         val historyWrite = listeningHistory.flush()
         runBlocking {
             awaitFinalPlaybackCheckpoint(checkpoint)
             awaitFinalPlaybackCheckpoint(historyWrite)
+            awaitFinalPlaybackCheckpoint(replayWrite)
             awaitFinalPlaybackCheckpoint(podcastWrite)
         }
         isRunning = false
