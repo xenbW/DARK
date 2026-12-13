@@ -115,17 +115,19 @@ class LegacyBackupConversionTest {
                     val legacy = directory.resolve("legacy-$version.db")
                     val current = directory.resolve("current-$version.db")
                     val pending = PendingScrobble("play", ScrobbleProvider.LAST_FM, "account", "Track", "Artist", timestamp = 123)
-                    for (file in listOf(legacy, current)) {
-                        val database = getDatabaseBuilder(file).build()
-                        try {
-                            database.pendingScrobbleDao().upsert(listOf(pending.copy(id = if (file == legacy) "play" else "replaced")))
-                        } finally {
-                            database.close()
-                        }
+                    createHistoricalLibrary(legacy.path, version, JdbcSQLiteDriver())
+                    val database = getDatabaseBuilder(current).build()
+                    try {
+                        database.pendingScrobbleDao().upsert(listOf(pending.copy(id = "replaced")))
+                    } finally {
+                        database.close()
                     }
-                    JdbcSQLiteDriver().open(legacy.path).use { connection ->
-                        if (version < 58) connection.execSQL("DROP TABLE pending_scrobble")
-                        connection.execSQL("PRAGMA user_version = $version")
+                    if (version >= 58) {
+                        JdbcSQLiteDriver().open(legacy.path).use { connection ->
+                            connection.execSQL(
+                                "INSERT INTO pending_scrobble (id, provider, account, track, artist, timestamp, attemptCount, nextAttemptAtMs) VALUES ('play', 'LAST_FM', 'account', 'Track', 'Artist', 123, 0, 0)",
+                            )
+                        }
                     }
                     JdbcSQLiteDriver().open(current.path).use { connection ->
                         copyLegacyBackupTables(connection, legacy.path, version)
