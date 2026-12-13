@@ -78,7 +78,7 @@ jobs:
           DARK_VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
         run: |
           ./gradlew :androidApp:assembleDebug :androidApp:lintDebug :androidApp:ktlintCheck :shared:ktlintCommonMainSourceSetCheck \
-            --no-daemon --no-scan --no-configuration-cache --max-workers=2 \
+            --no-daemon --no-scan --no-configuration-cache --max-workers=2 --stacktrace --info \
             "-PappVersion=$DARK_VERSION" "-PdarkVersionCode=$DARK_VERSION_CODE" \
             "-PdarkDebugKeystore=$DARK_DEBUG_KEYSTORE_PATH"
 

@@ -23,3 +23,5 @@ The annual selector is a data foundation, not a finished Wrapped. Past-period br
 ## Verification
 
 Backend regression tests cover actual elapsed time, pause/buffering and seek behavior, Music/Video continuity, repeat sessions, privacy, calendar buckets, qualification, metadata sanitization, collaborative credits, blocked content, idempotent writes, complete backup/restore, strict per-version backup validation and reopening the migrated database with existing lyrics/history/playlists intact. Full Android build, Lint, unit tests and signed install-over-175 run in GitHub Actions. No release or main merge is authorized by this review.
+
+Actions initially failed before compilation resolving the unchanged Foojay 1.0.0 plugin. Plugin management now includes Aliyun's Gradle-plugin repository in addition to its existing public repository. Foojay marker POM and implementation JAR were byte-identical to the official portal; the JAR SHA-256 is `78b86a47dfdf7697c9bd15da78983fd80da7247d6e02fc106bdf07e0388b60a8`. Build logs retain Gradle resolution details for diagnosing future download failures. No plugin version or app dependency was changed.
